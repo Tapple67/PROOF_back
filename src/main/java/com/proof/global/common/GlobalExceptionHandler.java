@@ -1,0 +1,105 @@
+package com.proof.global.common;
+
+import java.util.List;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.core.PropertyReferenceException;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
+
+/**
+ * 모든 예외를 공통 응답 형식(ApiResponse)으로 바꾼다.
+ */
+@Slf4j
+@RestControllerAdvice
+public class GlobalExceptionHandler {
+
+	/** 서비스에서 던진 비즈니스 예외 */
+	@ExceptionHandler(ProofException.class)
+	public ResponseEntity<ApiResponse<Void>> handleProof(ProofException e) {
+		ErrorCode code = e.getErrorCode();
+		return ResponseEntity.status(code.getStatus())
+				.body(ApiResponse.fail(code, e.getMessage(), e.getDetails()));
+	}
+
+	/** @Valid @RequestBody 검증 실패 */
+	@ExceptionHandler(MethodArgumentNotValidException.class)
+	public ResponseEntity<ApiResponse<Void>> handleBodyValidation(MethodArgumentNotValidException e) {
+		List<ApiResponse.FieldErrorDetail> details = e.getBindingResult().getFieldErrors().stream()
+				.map(f -> new ApiResponse.FieldErrorDetail(f.getField(), f.getDefaultMessage()))
+				.toList();
+		return validationFailed(details);
+	}
+
+	/** @RequestParam · @PathVariable 제약(@Min 등) 검증 실패 */
+	@ExceptionHandler(HandlerMethodValidationException.class)
+	public ResponseEntity<ApiResponse<Void>> handleMethodValidation(HandlerMethodValidationException e) {
+		List<ApiResponse.FieldErrorDetail> details = e.getParameterValidationResults().stream()
+				.flatMap(r -> r.getResolvableErrors().stream()
+						.map(err -> new ApiResponse.FieldErrorDetail(
+								r.getMethodParameter().getParameterName(), err.getDefaultMessage())))
+				.toList();
+		return validationFailed(details);
+	}
+
+	/** 쿼리 값 형식 오류 (예: status=WRONG) */
+	@ExceptionHandler(MethodArgumentTypeMismatchException.class)
+	public ResponseEntity<ApiResponse<Void>> handleTypeMismatch(MethodArgumentTypeMismatchException e) {
+		return validationFailed(List.of(
+				new ApiResponse.FieldErrorDetail(e.getName(), "허용되지 않는 값입니다: " + e.getValue())));
+	}
+
+	/** 필수 쿼리 값 누락 */
+	@ExceptionHandler(MissingServletRequestParameterException.class)
+	public ResponseEntity<ApiResponse<Void>> handleMissingParam(MissingServletRequestParameterException e) {
+		return validationFailed(List.of(new ApiResponse.FieldErrorDetail(e.getParameterName(), "필수 값입니다")));
+	}
+
+	/** JSON 본문을 읽을 수 없음 (형식 오류 · enum 값 오류) */
+	@ExceptionHandler(HttpMessageNotReadableException.class)
+	public ResponseEntity<ApiResponse<Void>> handleNotReadable(HttpMessageNotReadableException e) {
+		return ResponseEntity.badRequest()
+				.body(ApiResponse.fail(ErrorCode.VALIDATION_FAILED, "요청 본문을 읽을 수 없습니다.", List.of()));
+	}
+
+	/** 정렬 필드 오류 (예: sort=wrongField,asc) */
+	@ExceptionHandler(PropertyReferenceException.class)
+	public ResponseEntity<ApiResponse<Void>> handlePropertyReference(PropertyReferenceException e) {
+		return validationFailed(List.of(
+				new ApiResponse.FieldErrorDetail("sort", "정렬할 수 없는 필드입니다: " + e.getPropertyName())));
+	}
+
+	/** 없는 경로 */
+	@ExceptionHandler(NoResourceFoundException.class)
+	public ResponseEntity<ApiResponse<Void>> handleNoResource(NoResourceFoundException e) {
+		return ResponseEntity.status(HttpStatus.NOT_FOUND).body(ApiResponse.fail(ErrorCode.NOT_FOUND));
+	}
+
+	/** 지원하지 않는 HTTP 메서드 */
+	@ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+	public ResponseEntity<ApiResponse<Void>> handleMethodNotSupported(HttpRequestMethodNotSupportedException e) {
+		return ResponseEntity.status(HttpStatus.METHOD_NOT_ALLOWED)
+				.body(ApiResponse.fail(ErrorCode.VALIDATION_FAILED, "지원하지 않는 요청 방식입니다.", List.of()));
+	}
+
+	/** 그 밖의 오류 — 내용은 로그에만 남기고 응답에는 넣지 않는다 */
+	@ExceptionHandler(Exception.class)
+	public ResponseEntity<ApiResponse<Void>> handleUnknown(Exception e) {
+		log.error("처리하지 못한 예외", e);
+		return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+				.body(ApiResponse.fail(ErrorCode.INTERNAL_ERROR));
+	}
+
+	private ResponseEntity<ApiResponse<Void>> validationFailed(List<ApiResponse.FieldErrorDetail> details) {
+		return ResponseEntity.badRequest().body(ApiResponse.fail(
+				ErrorCode.VALIDATION_FAILED, ErrorCode.VALIDATION_FAILED.getMessage(), details));
+	}
+}
