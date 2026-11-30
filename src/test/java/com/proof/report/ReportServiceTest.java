@@ -113,7 +113,7 @@ class ReportServiceTest extends IntegrationTestSupport {
 	@Test
 	@DisplayName("API — 기본 sort=createdAt,desc, 잘못된 enum 값은 400")
 	void api() throws Exception {
-		mockMvc.perform(get("/api/v1/admin/reports"))
+		mockMvc.perform(get("/api/v1/admin/reports").header("Authorization", adminToken()))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.success").value(true))
 				.andExpect(jsonPath("$.data.totalElements").value(3))
@@ -121,11 +121,11 @@ class ReportServiceTest extends IntegrationTestSupport {
 				.andExpect(jsonPath("$.data.content[1].targetTitle").value(postingTitle))
 				.andExpect(jsonPath("$.data.content[1].reporter.userId").value(4))
 				.andExpect(jsonPath("$.data.content[1].createdAt").value("2026-11-28T09:30:00"));
-		mockMvc.perform(get("/api/v1/admin/reports").param("status", "WRONG"))
+		mockMvc.perform(get("/api/v1/admin/reports").header("Authorization", adminToken()).param("status", "WRONG"))
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.error.code").value("VALIDATION_FAILED"))
 				.andExpect(jsonPath("$.error.details[0].field").value("status"));
-		mockMvc.perform(get("/api/v1/admin/reports").param("sort", "noSuchField,desc"))
+		mockMvc.perform(get("/api/v1/admin/reports").header("Authorization", adminToken()).param("sort", "noSuchField,desc"))
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.error.details[0].field").value("sort"));
 	}

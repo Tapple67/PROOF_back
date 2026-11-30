@@ -8,6 +8,10 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.proof.global.security.JwtProvider;
+import com.proof.global.security.LoginUser;
+import com.proof.user.entity.UserRole;
+
 import jakarta.persistence.EntityManagerFactory;
 
 /**
@@ -15,10 +19,20 @@ import jakarta.persistence.EntityManagerFactory;
  * <p>DB는 환경 변수 DB_URL · DB_USERNAME · DB_PASSWORD로 지정 (예: 임시 MySQL 127.0.0.1:3399).
  * 각 테스트는 @Transactional이라 끝나면 저장한 데이터가 롤백된다.
  */
-@SpringBootTest(properties = "spring.jpa.properties.hibernate.generate_statistics=true")
+@SpringBootTest(properties = {"spring.jpa.properties.hibernate.generate_statistics=true",
+		"jwt.secret=" + IntegrationTestSupport.TEST_JWT_SECRET})
 @AutoConfigureMockMvc
 @Transactional
 public abstract class IntegrationTestSupport {
+
+	/** 테스트 전용 JWT 키 ("test-secret-key-for-proof-32byte"의 base64) — 각자의 application-local.properties 키와 상관없이 테스트가 돈다 */
+	public static final String TEST_JWT_SECRET = "dGVzdC1zZWNyZXQta2V5LWZvci1wcm9vZi0zMmJ5dGU=";
+
+	/** 더미 데이터 기준 계정: 개인 1, 기업 담당자 3001(기업 1), 관리자 6001 */
+	protected static final long PERSONAL_ID = 1L, COMPANY_USER_ID = 3001L, COMPANY_ID = 1L, ADMIN_ID = 6001L;
+
+	@Autowired
+	protected JwtProvider jwtProvider;
 
 	@Autowired
 	protected JdbcTemplate jdbc;
@@ -49,5 +63,22 @@ public abstract class IntegrationTestSupport {
 
 	protected long lastId() {
 		return jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+	}
+
+	/** Authorization 헤더 값 ("Bearer " + Access Token) */
+	protected String bearer(long userId, UserRole role, Long companyId) {
+		return "Bearer " + jwtProvider.createAccessToken(new LoginUser(userId, role, companyId));
+	}
+
+	protected String personalToken() {
+		return bearer(PERSONAL_ID, UserRole.PERSONAL, null);
+	}
+
+	protected String companyToken() {
+		return bearer(COMPANY_USER_ID, UserRole.COMPANY, COMPANY_ID);
+	}
+
+	protected String adminToken() {
+		return bearer(ADMIN_ID, UserRole.ADMIN, null);
 	}
 }

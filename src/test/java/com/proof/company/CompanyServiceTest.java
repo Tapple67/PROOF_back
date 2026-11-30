@@ -110,7 +110,7 @@ class CompanyServiceTest extends IntegrationTestSupport {
 	void api() throws Exception {
 		insertCompany("모노랩스(테스트)", "999-11-00001", "PENDING", "2026-11-24 09:30:00");
 
-		mockMvc.perform(get("/api/v1/admin/companies"))
+		mockMvc.perform(get("/api/v1/admin/companies").header("Authorization", adminToken()))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.success").value(true))
 				.andExpect(jsonPath("$.data.totalElements").value(1))
@@ -125,11 +125,11 @@ class CompanyServiceTest extends IntegrationTestSupport {
 	@Test
 	@DisplayName("API — 잘못된 status · sort는 400 VALIDATION_FAILED")
 	void apiValidation() throws Exception {
-		mockMvc.perform(get("/api/v1/admin/companies").param("status", "WRONG"))
+		mockMvc.perform(get("/api/v1/admin/companies").header("Authorization", adminToken()).param("status", "WRONG"))
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.error.code").value("VALIDATION_FAILED"))
 				.andExpect(jsonPath("$.error.details[0].field").value("status"));
-		mockMvc.perform(get("/api/v1/admin/companies").param("sort", "noSuchField,asc"))
+		mockMvc.perform(get("/api/v1/admin/companies").header("Authorization", adminToken()).param("sort", "noSuchField,asc"))
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.error.code").value("VALIDATION_FAILED"))
 				.andExpect(jsonPath("$.error.details[0].field").value("sort"));
