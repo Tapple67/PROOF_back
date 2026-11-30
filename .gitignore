@@ -35,3 +35,6 @@ out/
 
 ### VS Code ###
 .vscode/
+
+### 개인 설정 (DB 비밀번호) ###
+application-local.properties

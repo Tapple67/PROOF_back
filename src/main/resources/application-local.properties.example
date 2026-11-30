@@ -1,0 +1,8 @@
+# 이 파일을 같은 폴더에 application-local.properties로 복사하고 본인 값으로 바꾸세요
+# (application-local.properties는 .gitignore에 있어서 git에 안 올라감)
+# MySQL만 켜져 있으면 서버를 실행할 때 proof DB · 테이블 · 더미 데이터가 자동으로 만들어집니다
+spring.datasource.username=root
+spring.datasource.password=본인_MySQL_비밀번호
+
+# 서버를 다시 켜도 데이터를 남기고 싶으면 주석(#)을 지우세요
+# spring.sql.init.mode=never
