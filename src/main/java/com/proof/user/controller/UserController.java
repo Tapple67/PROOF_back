@@ -1,5 +1,6 @@
 package com.proof.user.controller;
 
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -22,11 +23,10 @@ public class UserController {
 
 	/**
 	 * AUTH-07 내 정보 조회
-	 * <p>TODO 보안 설정(Spring Security · JWT)이 들어오면 파라미터에 {@code @AuthenticationPrincipal}을 붙인다.
-	 * 지금은 security 의존성이 없어 어노테이션을 쓸 수 없다.
+	 * <p>로그인 정보는 JwtAuthenticationFilter가 넣은 LoginUser. 로그인하지 않았으면 보안 설정에서 먼저 401이 나간다.
 	 */
 	@GetMapping("/me")
-	public ApiResponse<UserResponse> me(LoginUser me) {
+	public ApiResponse<UserResponse> me(@AuthenticationPrincipal LoginUser me) {
 		if (me == null || me.userId() == null) {
 			throw new ProofException(ErrorCode.UNAUTHORIZED);
 		}
