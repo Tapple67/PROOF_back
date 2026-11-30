@@ -1,0 +1,5 @@
+package com.proof.analysis.dto;
+
+public class AnalysisStatusResponse {
+
+}
