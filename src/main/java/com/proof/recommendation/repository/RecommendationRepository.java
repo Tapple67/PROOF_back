@@ -1,5 +1,10 @@
 package com.proof.recommendation.repository;
 
-public class RecommendationRepository {
+import org.springframework.data.jpa.repository.JpaRepository;
+
+import com.proof.recommendation.entity.Recommendation;
+
+// table: recommendations
+public interface RecommendationRepository extends JpaRepository<Recommendation, Long> {
 
 }

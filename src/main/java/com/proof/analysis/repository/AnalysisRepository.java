@@ -1,5 +1,10 @@
 package com.proof.analysis.repository;
 
-public class AnalysisRepository {
+import org.springframework.data.jpa.repository.JpaRepository;
+
+import com.proof.analysis.entity.Analysis;
+
+// table: analyses
+public interface AnalysisRepository extends JpaRepository<Analysis, Long> {
 
 }

@@ -1,5 +1,10 @@
 package com.proof.document.repository;
 
-public class ChunkRepository {
+import org.springframework.data.jpa.repository.JpaRepository;
+
+import com.proof.document.entity.Chunk;
+
+// table: chunks
+public interface ChunkRepository extends JpaRepository<Chunk, Long> {
 
 }

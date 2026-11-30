@@ -1,5 +1,10 @@
 package com.proof.experience.repository;
 
-public class ExperienceSpaceRepository {
+import org.springframework.data.jpa.repository.JpaRepository;
+
+import com.proof.experience.entity.ExperienceSpace;
+
+// table: experience_spaces
+public interface ExperienceSpaceRepository extends JpaRepository<ExperienceSpace, Long> {
 
 }

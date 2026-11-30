@@ -1,5 +1,10 @@
 package com.proof.document.repository;
 
-public class DocumentVersionRepository {
+import org.springframework.data.jpa.repository.JpaRepository;
+
+import com.proof.document.entity.DocumentVersion;
+
+// table: document_versions
+public interface DocumentVersionRepository extends JpaRepository<DocumentVersion, Long> {
 
 }
