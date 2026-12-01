@@ -15,7 +15,11 @@ public enum ErrorCode {
 	FORBIDDEN(HttpStatus.FORBIDDEN, "권한이 없습니다."),
 	NOT_FOUND(HttpStatus.NOT_FOUND, "대상을 찾을 수 없습니다."),
 	CONFLICT(HttpStatus.CONFLICT, "요청이 현재 상태와 충돌합니다."),
-	INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "서버 오류가 발생했습니다.");
+	INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "서버 오류가 발생했습니다."),
+
+	// 회원가입
+	INVALID_PASSWORD(HttpStatus.BAD_REQUEST, "비밀번호는 8~64자이며 영문 · 숫자 · 특수문자를 모두 포함해야 합니다."),
+	EMAIL_DUPLICATED(HttpStatus.CONFLICT, "이미 가입된 이메일입니다.");
 
 	private final HttpStatus status;
 	private final String message;
