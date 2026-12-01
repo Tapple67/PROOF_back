@@ -36,7 +36,7 @@ public class ReportService {
 	private final ReportRepository reportRepository;
 
 	/**
-	 * ADM-06 신고 목록
+	 * 신고 목록
 	 *
 	 * @param status     null이면 전체 상태
 	 * @param targetType null이면 공고 · 분석 결과 모두

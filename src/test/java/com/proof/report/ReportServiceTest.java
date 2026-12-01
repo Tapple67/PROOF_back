@@ -24,7 +24,7 @@ import com.proof.report.entity.ReportTarget;
 import com.proof.report.service.ReportService;
 import com.proof.support.IntegrationTestSupport;
 
-/** ADM-06 신고 목록 — 더미에는 reports가 없어서 테스트 안에서 넣는다 */
+/** 신고 목록 — 더미에는 reports가 없어서 테스트 안에서 넣는다 */
 class ReportServiceTest extends IntegrationTestSupport {
 
 	static final Pageable DEFAULT_PAGE = PageRequest.of(0, 20, Sort.by(Sort.Direction.DESC, "createdAt"));

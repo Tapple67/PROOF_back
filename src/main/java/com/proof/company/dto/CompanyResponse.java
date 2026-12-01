@@ -8,7 +8,7 @@ import com.proof.user.entity.CompanyRole;
 import com.proof.user.entity.User;
 
 /**
- * 기업 응답 — ADM-03 기업 가입 신청 목록의 한 줄
+ * 기업 응답 — 기업 가입 신청 목록의 한 줄
  * <p>applicant는 그 기업의 첫 담당자(가장 먼저 가입한 users). 담당자가 없으면 null
  */
 public record CompanyResponse(

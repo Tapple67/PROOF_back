@@ -8,7 +8,7 @@ import com.proof.report.entity.ReportTarget;
 import com.proof.user.entity.User;
 
 /**
- * 신고 응답 — ADM-06 신고 목록의 한 줄
+ * 신고 응답 — 신고 목록의 한 줄
  * <p>targetTitle: 공고면 "회사명 · 공고명", 분석 결과면 "회원 이름 · 공고명", 대상이 지워졌으면 null
  */
 public record ReportResponse(
