@@ -1,6 +1,8 @@
 package com.proof.user.controller;
 
 import com.proof.global.common.ApiResponse;
+import com.proof.user.dto.LoginRequest;
+import com.proof.user.dto.LoginResponse;
 import com.proof.user.dto.SignUpRequest;
 import com.proof.user.dto.SignUpResponse;
 import com.proof.user.service.AuthService;
@@ -25,5 +27,11 @@ public class AuthController {
 	@ResponseStatus(HttpStatus.CREATED)
 	public ApiResponse<SignUpResponse> signUp(@Valid @RequestBody SignUpRequest request) {
 		return ApiResponse.ok(authService.signUp(request));
+	}
+
+	/** 로그인 */
+	@PostMapping("/login")
+	public ApiResponse<LoginResponse> login(@Valid @RequestBody LoginRequest request) {
+		return ApiResponse.ok(authService.login(request));
 	}
 }

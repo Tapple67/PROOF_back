@@ -19,7 +19,10 @@ public enum ErrorCode {
 
 	// 회원가입
 	INVALID_PASSWORD(HttpStatus.BAD_REQUEST, "비밀번호는 8~64자이며 영문 · 숫자 · 특수문자를 모두 포함해야 합니다."),
-	EMAIL_DUPLICATED(HttpStatus.CONFLICT, "이미 가입된 이메일입니다.");
+	EMAIL_DUPLICATED(HttpStatus.CONFLICT, "이미 가입된 이메일입니다."),
+
+	// 로그인
+	INVALID_CREDENTIALS(HttpStatus.UNAUTHORIZED, "이메일 또는 비밀번호가 올바르지 않습니다.");
 
 	private final HttpStatus status;
 	private final String message;

@@ -24,4 +24,8 @@ public interface UserRepository extends JpaRepository<User, Long> {
 	List<User> findFirstMembersByCompanyIds(@Param("companyIds") Collection<Long> companyIds);
 
 	boolean existsByEmail(String email);
+
+	/** 로그인 — 이메일로 회원 찾기 (기업 담당자면 소속 기업도 함께) */
+	@EntityGraph(attributePaths = "company")
+	Optional<User> findWithCompanyByEmail(String email);
 }

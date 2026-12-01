@@ -25,13 +25,20 @@ public class JwtProvider {
 
 	// 서명 · 검증에 같은 키를 쓴다 (HMAC 대칭키)
 	private final SecretKey key;
+	private final long validitySeconds;
 	private final long validityMillis;
 
 	public JwtProvider(@Value("${jwt.secret}") String secret,
 			@Value("${jwt.access-token-validity-seconds}") long validitySeconds) {
 		// base64 글자 → 랜덤 바이트 → 키. 32바이트면 HS256, 짧으면 WeakKeyException으로 서버가 안 켜짐
 		this.key = Keys.hmacShaKeyFor(Decoders.BASE64.decode(secret));
+		this.validitySeconds = validitySeconds;
 		this.validityMillis = validitySeconds * 1000;
+	}
+
+	/** 로그인 응답의 expiresIn(초) */
+	public long getAccessTokenValiditySeconds() {
+		return validitySeconds;
 	}
 
 	/** 토큰 만들기 (로그인 · 재발급 성공 시) */
