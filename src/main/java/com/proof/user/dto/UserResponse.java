@@ -9,7 +9,7 @@ import com.proof.user.entity.User;
 import com.proof.user.entity.UserRole;
 
 /**
- * 회원 응답 — AUTH-07 내 정보 조회
+ * 회원 응답 — 내 정보 조회
  * <p>companyRole · company는 기업 담당자만 값이 있고, 다른 역할은 null
  */
 public record UserResponse(

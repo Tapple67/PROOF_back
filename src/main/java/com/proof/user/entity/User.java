@@ -6,6 +6,8 @@ import java.time.LocalDateTime;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import lombok.Setter;
+
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
@@ -59,4 +61,13 @@ public class User {
 	@CreationTimestamp
 	@Column(name = "created_at", nullable = false, updatable = false)
 	private LocalDateTime createdAt;
+
+	public static User createPersonal(String email, String passwordHash, String name) {
+		User user = new User();           // 클래스 안이라 PROTECTED 생성자를 쓸 수 있음
+		user.email = email;               // 같은 클래스라 private 필드에 바로 넣을 수 있음
+		user.passwordHash = passwordHash;
+		user.name = name;
+		user.role = UserRole.PERSONAL;    // 개인 가입은 항상 PERSONAL로 고정
+		return user;
+	}
 }

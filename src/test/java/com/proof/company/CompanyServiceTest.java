@@ -24,7 +24,7 @@ import com.proof.global.common.ProofException;
 import com.proof.support.IntegrationTestSupport;
 import com.proof.user.entity.CompanyRole;
 
-/** ADM-03 기업 가입 신청 목록 */
+/** 기업 가입 신청 목록 */
 class CompanyServiceTest extends IntegrationTestSupport {
 
 	static final Pageable DEFAULT_PAGE = PageRequest.of(0, 20, Sort.by(Sort.Direction.ASC, "createdAt"));

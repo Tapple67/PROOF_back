@@ -23,7 +23,7 @@ public class ReportController {
 	private final ReportService reportService;
 
 	/**
-	 * ADM-06 신고 목록 (관리자)
+	 * 신고 목록 (관리자)
 	 * <p>관리자 권한 검사는 보안 설정(/api/v1/admin/** → ADMIN)에서 한다.
 	 * 잘못된 status · targetType 값은 GlobalExceptionHandler가 400 VALIDATION_FAILED로 바꾼다.
 	 */

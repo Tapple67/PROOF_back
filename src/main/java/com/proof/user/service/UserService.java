@@ -17,7 +17,7 @@ public class UserService {
 
 	private final UserRepository userRepository;
 
-	/** AUTH-07 내 정보 조회 — 기업 담당자는 소속 기업의 승인 상태 · 반려 사유도 함께 */
+	/** 내 정보 조회 — 기업 담당자는 소속 기업의 승인 상태 · 반려 사유도 함께 */
 	public UserResponse getMe(Long userId) {
 		return userRepository.findWithCompanyById(userId)
 				.map(UserResponse::from)

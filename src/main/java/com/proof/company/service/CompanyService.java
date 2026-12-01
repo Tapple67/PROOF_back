@@ -41,7 +41,7 @@ public class CompanyService {
 	private final UserRepository userRepository;
 
 	/**
-	 * ADM-03 기업 가입 신청 목록
+	 * 기업 가입 신청 목록
 	 *
 	 * @param status  PENDING / APPROVED / REJECTED / ALL (null · 빈 값이면 PENDING)
 	 * @param keyword 회사명 · 사업자등록번호 부분 검색 (null · 빈 값이면 조건 없음)

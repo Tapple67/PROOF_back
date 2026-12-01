@@ -22,7 +22,7 @@ public class UserController {
 	private final UserService userService;
 
 	/**
-	 * AUTH-07 내 정보 조회
+	 * 내 정보 조회
 	 * <p>로그인 정보는 JwtAuthenticationFilter가 넣은 LoginUser. 로그인하지 않았으면 보안 설정에서 먼저 401이 나간다.
 	 */
 	@GetMapping("/me")

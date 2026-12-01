@@ -19,7 +19,7 @@ import com.proof.user.dto.UserResponse;
 import com.proof.user.entity.UserRole;
 import com.proof.user.service.UserService;
 
-/** AUTH-07 내 정보 조회 */
+/** 내 정보 조회 */
 class UserServiceTest extends IntegrationTestSupport {
 
 	@Autowired
