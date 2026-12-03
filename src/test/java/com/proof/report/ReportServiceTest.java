@@ -1,0 +1,139 @@
+package com.proof.report;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.util.Map;
+
+import org.hibernate.stat.Statistics;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.test.web.servlet.MockMvc;
+
+import com.proof.global.common.PageResponse;
+import com.proof.report.dto.ReportResponse;
+import com.proof.report.entity.ReportStatus;
+import com.proof.report.entity.ReportTarget;
+import com.proof.report.service.ReportService;
+import com.proof.support.IntegrationTestSupport;
+
+/** 신고 목록 — 더미에는 reports가 없어서 테스트 안에서 넣는다 */
+class ReportServiceTest extends IntegrationTestSupport {
+
+	static final Pageable DEFAULT_PAGE = PageRequest.of(0, 20, Sort.by(Sort.Direction.DESC, "createdAt"));
+
+	@Autowired
+	ReportService reportService;
+
+	@Autowired
+	MockMvc mockMvc;
+
+	long postingReport;
+	long analysisReport;
+	long deletedTargetReport;
+	String postingTitle;
+	String analysisTitle;
+	String reporterName;
+
+	@BeforeEach
+	void setUp() {
+		Map<String, Object> p = jdbc.queryForMap("SELECT id, org_name, title FROM postings ORDER BY id LIMIT 1");
+		Map<String, Object> a = jdbc.queryForMap("SELECT a.id, u.name, p.title FROM analyses a"
+				+ " JOIN users u ON u.id = a.user_id JOIN postings p ON p.id = a.posting_id ORDER BY a.id LIMIT 1");
+		postingTitle = p.get("org_name") + " · " + p.get("title");
+		analysisTitle = a.get("name") + " · " + a.get("title");
+		reporterName = jdbc.queryForObject("SELECT name FROM users WHERE id = 4", String.class);
+
+		postingReport = insertReport(4, "POSTING", ((Number) p.get("id")).longValue(), "RECEIVED", "2026-11-28 09:30:00");
+		analysisReport = insertReport(4, "ANALYSIS", ((Number) a.get("id")).longValue(), "IN_PROGRESS", "2026-11-28 10:00:00");
+		deletedTargetReport = insertReport(5, "POSTING", 999_999_999L, "DONE", "2026-11-27 09:00:00");
+		jdbc.update("UPDATE reports SET handle_note = '확인 결과 문제 없음', handled_at = '2026-11-28 11:00:00' WHERE id = ?",
+				deletedTargetReport);
+	}
+
+	@Test
+	@DisplayName("전체 조회 — 최신순, targetTitle · reporter 채우기, 대상 없으면 null")
+	void all() {
+		PageResponse<ReportResponse> page = reportService.search(null, null, DEFAULT_PAGE);
+
+		assertThat(page.totalElements()).isEqualTo(3);
+		assertThat(page.content()).extracting(ReportResponse::reportId)
+				.containsExactly(analysisReport, postingReport, deletedTargetReport);
+
+		ReportResponse analysis = page.content().get(0);
+		assertThat(analysis.targetType()).isEqualTo(ReportTarget.ANALYSIS);
+		assertThat(analysis.targetTitle()).isEqualTo(analysisTitle);
+
+		ReportResponse posting = page.content().get(1);
+		assertThat(posting.targetTitle()).isEqualTo(postingTitle);
+		assertThat(posting.reporter().userId()).isEqualTo(4L);
+		assertThat(posting.reporter().name()).isEqualTo(reporterName);
+		assertThat(posting.reason()).isEqualTo("마감일 오기재");
+		assertThat(posting.memo()).isEqualTo("본문에는 12월 10일 마감으로 적혀 있어요");
+		assertThat(posting.handleNote()).isNull();
+
+		ReportResponse deleted = page.content().get(2);
+		assertThat(deleted.targetTitle()).isNull();
+		assertThat(deleted.status()).isEqualTo(ReportStatus.DONE);
+		assertThat(deleted.handleNote()).isEqualTo("확인 결과 문제 없음");
+		assertThat(deleted.handledAt()).isNotNull();
+	}
+
+	@Test
+	@DisplayName("status · targetType 필터")
+	void filters() {
+		assertThat(reportService.search(ReportStatus.IN_PROGRESS, null, DEFAULT_PAGE).content())
+				.extracting(ReportResponse::reportId).containsExactly(analysisReport);
+		assertThat(reportService.search(null, ReportTarget.POSTING, DEFAULT_PAGE).content())
+				.extracting(ReportResponse::reportId).containsExactly(postingReport, deletedTargetReport);
+		assertThat(reportService.search(ReportStatus.RECEIVED, ReportTarget.ANALYSIS, DEFAULT_PAGE).totalElements())
+				.isZero();
+	}
+
+	@Test
+	@DisplayName("N+1 없음 — 목록(신고자 fetch join) · count · 공고 IN · 분석 IN 4번")
+	void noNPlusOne() {
+		for (int i = 0; i < 10; i++) {
+			insertReport(10 + i, "POSTING", i + 1, "RECEIVED", "2026-11-29 09:0" + i + ":00");
+		}
+		Statistics stats = startCountingQueries();
+
+		reportService.search(null, null, DEFAULT_PAGE);
+
+		assertThat(stats.getPrepareStatementCount()).isLessThanOrEqualTo(4);
+	}
+
+	@Test
+	@DisplayName("API — 기본 sort=createdAt,desc, 잘못된 enum 값은 400")
+	void api() throws Exception {
+		mockMvc.perform(get("/api/v1/admin/reports").header("Authorization", adminToken()))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.success").value(true))
+				.andExpect(jsonPath("$.data.totalElements").value(3))
+				.andExpect(jsonPath("$.data.content[0].reportId").value(analysisReport))
+				.andExpect(jsonPath("$.data.content[1].targetTitle").value(postingTitle))
+				.andExpect(jsonPath("$.data.content[1].reporter.userId").value(4))
+				.andExpect(jsonPath("$.data.content[1].createdAt").value("2026-11-28T09:30:00"));
+		mockMvc.perform(get("/api/v1/admin/reports").header("Authorization", adminToken()).param("status", "WRONG"))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.error.code").value("VALIDATION_FAILED"))
+				.andExpect(jsonPath("$.error.details[0].field").value("status"));
+		mockMvc.perform(get("/api/v1/admin/reports").header("Authorization", adminToken()).param("sort", "noSuchField,desc"))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.error.details[0].field").value("sort"));
+	}
+
+	private long insertReport(long reporterId, String targetType, long targetId, String status, String createdAt) {
+		jdbc.update("INSERT INTO reports (reporter_id, target_type, target_id, reason, memo, status, created_at)"
+				+ " VALUES (?, ?, ?, '마감일 오기재', '본문에는 12월 10일 마감으로 적혀 있어요', ?, ?)",
+				reporterId, targetType, targetId, status, createdAt);
+		return lastId();
+	}
+}
