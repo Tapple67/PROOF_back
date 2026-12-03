@@ -70,4 +70,16 @@ public class User {
 		user.role = UserRole.PERSONAL;    // 개인 가입은 항상 PERSONAL로 고정
 		return user;
 	}
+
+	/** 기업 가입 신청자 계정 — 회사를 처음 등록한 사람은 인사 담당(HR) */
+	public static User createCompanyMember(String email, String passwordHash, String name, Company company) {
+		User user = new User();
+		user.email = email;
+		user.passwordHash = passwordHash;
+		user.name = name;
+		user.role = UserRole.COMPANY;        // 기업 담당자
+		user.company = company;              // 소속 기업 연결
+		user.companyRole = CompanyRole.HR;   // 실무 담당자를 초대할 수 있는 역할
+		return user;
+	}
 }

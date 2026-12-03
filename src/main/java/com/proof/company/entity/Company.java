@@ -59,4 +59,15 @@ public class Company {
 	@CreationTimestamp
 	@Column(name = "created_at", nullable = false, updatable = false)
 	private LocalDateTime createdAt;
+
+	/** 기업 가입 신청 — 항상 승인 대기(PENDING)로 만든다. regCertFileKey는 FileStorage.save가 돌려준 값 */
+	public static Company createPending(String name, String businessRegNo, String industry, String regCertFileKey) {
+		Company company = new Company();
+		company.name = name;
+		company.businessRegNo = businessRegNo;
+		company.industry = industry;
+		company.regCertFileKey = regCertFileKey;
+		company.approvalStatus = ApprovalStatus.PENDING;   // 가입 신청은 항상 승인 대기
+		return company;
+	}
 }

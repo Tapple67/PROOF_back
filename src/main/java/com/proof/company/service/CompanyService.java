@@ -1,17 +1,24 @@
 package com.proof.company.service;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
+import org.springframework.web.multipart.MultipartFile;
 
+import com.proof.company.dto.CompanyRegisterRequest;
+import com.proof.company.dto.CompanyRegisterResponse;
 import com.proof.company.dto.CompanyResponse;
 import com.proof.company.entity.ApprovalStatus;
 import com.proof.company.entity.Company;
@@ -21,6 +28,7 @@ import com.proof.global.common.ErrorCode;
 import com.proof.global.common.PageResponse;
 import com.proof.global.common.ProofException;
 import com.proof.global.common.SortValidator;
+import com.proof.global.file.FileStorage;
 import com.proof.user.entity.User;
 import com.proof.user.repository.UserRepository;
 
@@ -37,8 +45,84 @@ public class CompanyService {
 	/** sort로 쓸 수 있는 필드 */
 	private static final Set<String> SORTABLE = Set.of("createdAt", "id", "name", "approvalStatus", "reviewedAt");
 
+	// 영문 · 숫자 · 특수문자를 각각 1개 이상, 8~64자 (AuthService와 같은 규칙 — 바꿀 때 둘 다 고친다)
+	private static final Pattern PASSWORD_RULE =
+			Pattern.compile("^(?=.*[A-Za-z])(?=.*\\d)(?=.*[^A-Za-z\\d]).{8,64}$");
+
+	/** 사업자등록증으로 받는 확장자 */
+	private static final Set<String> REG_CERT_EXTENSIONS = Set.of("pdf", "jpg", "jpeg", "png");
+
+	/** 사업자등록증을 저장할 하위 폴더 */
+	private static final String REG_CERT_DIR = "companies";
+
 	private final CompanyRepository companyRepository;
 	private final UserRepository userRepository;
+	private final PasswordEncoder passwordEncoder;
+	private final FileStorage fileStorage;
+
+	/**
+	 * 기업 회원가입 — 회사(PENDING)와 담당자 계정(COMPANY · HR)을 함께 만든다.
+	 * <p>검사를 모두 끝낸 뒤 파일을 저장하고, DB 저장이 실패하면 저장한 파일을 지운다.
+	 */
+	@Transactional
+	public CompanyRegisterResponse register(CompanyRegisterRequest request) {
+		// 1. 값 정리
+		String email = request.email().trim().toLowerCase(Locale.ROOT);
+		String name = request.name().trim();
+		String companyName = request.companyName().trim();
+		String industry = StringUtils.hasText(request.industry()) ? request.industry().trim() : null;
+
+		// 2. 비밀번호 조합 규칙
+		if (!PASSWORD_RULE.matcher(request.password()).matches()) {
+			throw new ProofException(ErrorCode.INVALID_PASSWORD);
+		}
+
+		// 3. 파일 검사 (비었거나 PDF · JPG · PNG가 아니면 400)
+		MultipartFile file = request.regCertFile();
+		validateRegCertFile(file);
+
+		// 4. 중복 검사
+		if (userRepository.existsByEmail(email)) {
+			throw new ProofException(ErrorCode.EMAIL_DUPLICATED);
+		}
+		if (companyRepository.existsByBusinessRegNo(request.businessRegNo())) {
+			throw new ProofException(ErrorCode.BUSINESS_REG_NO_DUPLICATED);
+		}
+
+		// 5. 비밀번호 해시
+		String passwordHash = passwordEncoder.encode(request.password());
+
+		// 6. 파일 저장 — 여기부터는 실패하면 되돌려야 한다
+		String key = fileStorage.save(file, REG_CERT_DIR);
+
+		// 7. DB 저장 — saveAndFlush로 바로 써서 UNIQUE 충돌이 이 try 안에서 나게 한다
+		try {
+			Company company = companyRepository.saveAndFlush(
+					Company.createPending(companyName, request.businessRegNo(), industry, key));
+			User user = userRepository.saveAndFlush(
+					User.createCompanyMember(email, passwordHash, name, company));
+
+			// 8. 응답
+			return CompanyRegisterResponse.from(user);
+		} catch (DataIntegrityViolationException e) {
+			// 4번 검사를 동시에 통과한 가입이 DB UNIQUE에 걸린 경우
+			fileStorage.delete(key);
+			throw new ProofException(ErrorCode.CONFLICT);
+		} catch (RuntimeException e) {
+			fileStorage.delete(key);
+			throw e;
+		}
+	}
+
+	private static void validateRegCertFile(MultipartFile file) {
+		if (file == null || file.isEmpty()) {
+			throw new ProofException(ErrorCode.INVALID_FILE_TYPE);
+		}
+		String ext = StringUtils.getFilenameExtension(file.getOriginalFilename());
+		if (ext == null || !REG_CERT_EXTENSIONS.contains(ext.toLowerCase(Locale.ROOT))) {
+			throw new ProofException(ErrorCode.INVALID_FILE_TYPE);
+		}
+	}
 
 	/**
 	 * 기업 가입 신청 목록

@@ -3,15 +3,23 @@ package com.proof.company.controller;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.proof.company.dto.CompanyRegisterRequest;
+import com.proof.company.dto.CompanyRegisterResponse;
 import com.proof.company.dto.CompanyResponse;
 import com.proof.company.service.CompanyService;
 import com.proof.global.common.ApiResponse;
 import com.proof.global.common.PageResponse;
 
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
 @RestController
@@ -19,6 +27,16 @@ import lombok.RequiredArgsConstructor;
 public class CompanyController {
 
 	private final CompanyService companyService;
+
+	/**
+	 * 기업 회원가입 — 사업자등록증 파일이 있어서 multipart/form-data로 받는다
+	 * <p>로그인 전에 하므로 /api/v1/auth/** (permitAll) 아래에 둔다.
+	 */
+	@PostMapping(value = "/api/v1/auth/signup/company", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+	@ResponseStatus(HttpStatus.CREATED)
+	public ApiResponse<CompanyRegisterResponse> register(@Valid @ModelAttribute CompanyRegisterRequest request) {
+		return ApiResponse.ok(companyService.register(request));
+	}
 
 	/**
 	 * 기업 가입 신청 목록 (관리자)
