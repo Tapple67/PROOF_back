@@ -38,3 +38,6 @@ out/
 
 ### 개인 설정 (DB 비밀번호) ###
 application-local.properties
+
+### 업로드 파일 (로컬 개발) ###
+uploads/
