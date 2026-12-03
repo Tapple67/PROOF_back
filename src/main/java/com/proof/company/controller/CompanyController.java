@@ -7,7 +7,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
@@ -15,6 +18,8 @@ import org.springframework.web.bind.annotation.RestController;
 import com.proof.company.dto.CompanyRegisterRequest;
 import com.proof.company.dto.CompanyRegisterResponse;
 import com.proof.company.dto.CompanyResponse;
+import com.proof.company.dto.CompanyReviewRequest;
+import com.proof.company.dto.CompanyReviewResponse;
 import com.proof.company.service.CompanyService;
 import com.proof.global.common.ApiResponse;
 import com.proof.global.common.PageResponse;
@@ -48,5 +53,16 @@ public class CompanyController {
 			@RequestParam(required = false) String keyword,
 			@PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.ASC) Pageable pageable) {
 		return ApiResponse.ok(companyService.search(status, keyword, pageable));
+	}
+
+	/**
+	 * 기업 승인·반려 (관리자)
+	 * <p>관리자 권한 검사는 보안 설정(/api/v1/admin/** → ADMIN)에서 한다.
+	 */
+	@PatchMapping("/api/v1/admin/companies/{companyId}/approval")
+	public ApiResponse<CompanyReviewResponse> review(
+			@PathVariable Long companyId,
+			@Valid @RequestBody CompanyReviewRequest request) {
+		return ApiResponse.ok(companyService.review(companyId, request));
 	}
 }

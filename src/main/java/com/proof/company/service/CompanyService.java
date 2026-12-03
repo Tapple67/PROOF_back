@@ -20,6 +20,8 @@ import org.springframework.web.multipart.MultipartFile;
 import com.proof.company.dto.CompanyRegisterRequest;
 import com.proof.company.dto.CompanyRegisterResponse;
 import com.proof.company.dto.CompanyResponse;
+import com.proof.company.dto.CompanyReviewRequest;
+import com.proof.company.dto.CompanyReviewResponse;
 import com.proof.company.entity.ApprovalStatus;
 import com.proof.company.entity.Company;
 import com.proof.company.repository.CompanyRepository;
@@ -112,6 +114,42 @@ public class CompanyService {
 			fileStorage.delete(key);
 			throw e;
 		}
+	}
+
+	/**
+	 * 기업 승인·반려 (관리자) — 대기(PENDING) 중인 신청만 처리한다.
+	 * <p>조회한 Company의 값만 바꾸면 트랜잭션이 끝날 때 변경 감지로 UPDATE된다 (save 불필요).
+	 */
+	@Transactional
+	public CompanyReviewResponse review(Long companyId, CompanyReviewRequest request) {
+		// 1. 요청 값 검사 — 바꿀 수 있는 상태는 APPROVED · REJECTED뿐, 반려면 사유 필수
+		ApprovalStatus decision = request.approvalStatus();
+		if (decision == ApprovalStatus.PENDING) {
+			throw new ProofException(ErrorCode.VALIDATION_FAILED, ErrorCode.VALIDATION_FAILED.getMessage(),
+					List.of(new ApiResponse.FieldErrorDetail("approvalStatus", "APPROVED / REJECTED 중 하나")));
+		}
+		if (decision == ApprovalStatus.REJECTED && !StringUtils.hasText(request.reviewNote())) {
+			throw new ProofException(ErrorCode.REVIEW_NOTE_REQUIRED);
+		}
+
+		// 2. 회사 찾기 — 없으면 404
+		Company company = companyRepository.findById(companyId)
+				.orElseThrow(() -> new ProofException(ErrorCode.NOT_FOUND));
+
+		// 3. 대기 중인 신청만 — 이미 처리됐으면 409
+		if (company.getApprovalStatus() != ApprovalStatus.PENDING) {
+			throw new ProofException(ErrorCode.ALREADY_REVIEWED);
+		}
+
+		// 4. 상태 바꾸기
+		if (decision == ApprovalStatus.APPROVED) {
+			company.approve();
+		} else {
+			company.reject(request.reviewNote().trim());
+		}
+
+		// 5. 응답
+		return CompanyReviewResponse.from(company);
 	}
 
 	private static void validateRegCertFile(MultipartFile file) {

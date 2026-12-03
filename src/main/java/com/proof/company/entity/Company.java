@@ -70,4 +70,18 @@ public class Company {
 		company.approvalStatus = ApprovalStatus.PENDING;   // 가입 신청은 항상 승인 대기
 		return company;
 	}
+
+	/** 관리자 승인 — PENDING인지는 서비스에서 확인한다 */
+	public void approve() {
+		this.approvalStatus = ApprovalStatus.APPROVED;
+		this.reviewNote = null;
+		this.reviewedAt = LocalDateTime.now();
+	}
+
+	/** 관리자 반려 — 사유는 담당자가 로그인 후 본다 */
+	public void reject(String reviewNote) {
+		this.approvalStatus = ApprovalStatus.REJECTED;
+		this.reviewNote = reviewNote;
+		this.reviewedAt = LocalDateTime.now();
+	}
 }

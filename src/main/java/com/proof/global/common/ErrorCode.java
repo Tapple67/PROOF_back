@@ -27,7 +27,11 @@ public enum ErrorCode {
 	// 기업 회원가입
 	BUSINESS_REG_NO_DUPLICATED(HttpStatus.CONFLICT, "이미 등록된 사업자등록번호입니다."),
 	INVALID_FILE_TYPE(HttpStatus.BAD_REQUEST, "사업자등록증은 PDF · JPG · PNG 파일만 올릴 수 있습니다."),
-	FILE_TOO_LARGE(HttpStatus.PAYLOAD_TOO_LARGE, "파일은 10MB 이하만 올릴 수 있습니다.");
+	FILE_TOO_LARGE(HttpStatus.PAYLOAD_TOO_LARGE, "파일은 10MB 이하만 올릴 수 있습니다."),
+
+	// 기업 승인·반려
+	REVIEW_NOTE_REQUIRED(HttpStatus.BAD_REQUEST, "반려할 때는 사유를 입력해야 합니다."),
+	ALREADY_REVIEWED(HttpStatus.CONFLICT, "이미 승인 또는 반려된 신청입니다.");
 
 	private final HttpStatus status;
 	private final String message;
