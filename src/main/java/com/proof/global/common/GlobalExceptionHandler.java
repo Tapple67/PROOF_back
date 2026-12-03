@@ -6,6 +6,7 @@ import org.springframework.data.core.PropertyReferenceException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
@@ -13,6 +14,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 /**
@@ -88,6 +90,20 @@ public class GlobalExceptionHandler {
 	public ResponseEntity<ApiResponse<Void>> handleMethodNotSupported(HttpRequestMethodNotSupportedException e) {
 		return ResponseEntity.status(HttpStatus.METHOD_NOT_ALLOWED)
 				.body(ApiResponse.fail(ErrorCode.VALIDATION_FAILED, "지원하지 않는 요청 방식입니다.", List.of()));
+	}
+
+	/** 지원하지 않는 Content-Type (예: multipart로 받는 곳에 JSON을 보냄) */
+	@ExceptionHandler(HttpMediaTypeNotSupportedException.class)
+	public ResponseEntity<ApiResponse<Void>> handleMediaTypeNotSupported(HttpMediaTypeNotSupportedException e) {
+		return ResponseEntity.status(HttpStatus.UNSUPPORTED_MEDIA_TYPE)
+				.body(ApiResponse.fail(ErrorCode.VALIDATION_FAILED, "지원하지 않는 요청 형식입니다.", List.of()));
+	}
+
+	/** 업로드 파일이 spring.servlet.multipart.max-file-size(10MB)를 넘음 — Controller에 오기 전에 난다 */
+	@ExceptionHandler(MaxUploadSizeExceededException.class)
+	public ResponseEntity<ApiResponse<Void>> handleMaxUploadSize(MaxUploadSizeExceededException e) {
+		return ResponseEntity.status(ErrorCode.FILE_TOO_LARGE.getStatus())
+				.body(ApiResponse.fail(ErrorCode.FILE_TOO_LARGE));
 	}
 
 	/** 그 밖의 오류 — 내용은 로그에만 남기고 응답에는 넣지 않는다 */

@@ -22,7 +22,12 @@ public enum ErrorCode {
 	EMAIL_DUPLICATED(HttpStatus.CONFLICT, "이미 가입된 이메일입니다."),
 
 	// 로그인
-	INVALID_CREDENTIALS(HttpStatus.UNAUTHORIZED, "이메일 또는 비밀번호가 올바르지 않습니다.");
+	INVALID_CREDENTIALS(HttpStatus.UNAUTHORIZED, "이메일 또는 비밀번호가 올바르지 않습니다."),
+
+	// 기업 회원가입
+	BUSINESS_REG_NO_DUPLICATED(HttpStatus.CONFLICT, "이미 등록된 사업자등록번호입니다."),
+	INVALID_FILE_TYPE(HttpStatus.BAD_REQUEST, "사업자등록증은 PDF · JPG · PNG 파일만 올릴 수 있습니다."),
+	FILE_TOO_LARGE(HttpStatus.PAYLOAD_TOO_LARGE, "파일은 10MB 이하만 올릴 수 있습니다.");
 
 	private final HttpStatus status;
 	private final String message;
