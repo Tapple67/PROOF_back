@@ -4,6 +4,7 @@ import com.proof.document.entity.DocumentVersion;
 import com.proof.user.entity.User;
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
+import java.util.Objects;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -84,4 +85,32 @@ public class ExperienceSpace {
 	@UpdateTimestamp
 	@Column(name = "updated_at", nullable = false)
 	private LocalDateTime updatedAt;
+
+	public static ExperienceSpace create(User user, ExperienceSpace parent, NodeType nodeType,
+			NodeCategory category, NodeField fieldType, String title, String content,
+			DocumentVersion version, String sourceLocation, int sortOrder) {
+		ExperienceSpace experience = new ExperienceSpace();
+		experience.user = Objects.requireNonNull(user);
+		experience.parent = parent;
+		experience.nodeType = Objects.requireNonNull(nodeType);
+		experience.category = Objects.requireNonNull(category);
+		experience.fieldType = fieldType;
+		experience.title = title;
+		experience.content = content;
+		experience.version = version;
+		experience.sourceLocation = sourceLocation;
+		experience.sortOrder = sortOrder;
+		return experience;
+	}
+
+	public void update(String title, String content, NodeField fieldType, DocumentVersion version,
+			String sourceLocation, int sortOrder) {
+		this.title = title;
+		this.content = content;
+		this.fieldType = fieldType;
+		this.version = version;
+		this.sourceLocation = sourceLocation;
+		this.sortOrder = sortOrder;
+		this.isEdited = true;
+	}
 }

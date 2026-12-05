@@ -2,6 +2,8 @@ package com.proof.document.entity;
 
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Objects;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -66,8 +68,43 @@ public class DocumentVersion {
 	@Column(name = "parse_status", nullable = false, length = 20)
 	private ParseStatus parseStatus = ParseStatus.PENDING;
 
+	/** 자료 버전 전체를 대표하는 임베딩 벡터 */
+	@JdbcTypeCode(SqlTypes.JSON)
+	@Column(name = "embedding", columnDefinition = "JSON")
+	private List<Float> embedding;
+
 	/** 업로드 일시 */
 	@CreationTimestamp
 	@Column(name = "created_at", nullable = false, updatable = false)
 	private LocalDateTime createdAt;
+
+	public static DocumentVersion createPdf(Document document, int versionNo, String fileName, String storageKey) {
+		if (document.getDocType() != DocType.RESUME && document.getDocType() != DocType.PORTFOLIO) {
+			throw new IllegalArgumentException("PDF 자료 종류는 이력서 또는 포트폴리오여야 합니다.");
+		}
+		return create(document, versionNo, fileName, storageKey);
+	}
+
+	public static DocumentVersion createGithub(Document document, int versionNo, String fileName,
+			String storageKey, String repoUrl, String commitSha) {
+		if (document.getDocType() != DocType.GITHUB) {
+			throw new IllegalArgumentException("GitHub 자료 버전은 GitHub 문서에만 연결할 수 있습니다.");
+		}
+		DocumentVersion version = create(document, versionNo, fileName, storageKey);
+		version.repoUrl = Objects.requireNonNull(repoUrl);
+		version.commitSha = commitSha;
+		return version;
+	}
+
+	private static DocumentVersion create(Document document, int versionNo, String fileName, String storageKey) {
+		if (versionNo < 1) {
+			throw new IllegalArgumentException("자료 버전 번호는 1 이상이어야 합니다.");
+		}
+		DocumentVersion version = new DocumentVersion();
+		version.document = document;
+		version.versionNo = versionNo;
+		version.fileName = Objects.requireNonNull(fileName);
+		version.s3Key = Objects.requireNonNull(storageKey);
+		return version;
+	}
 }

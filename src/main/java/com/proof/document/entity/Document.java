@@ -4,6 +4,7 @@ import com.proof.posting.entity.Posting;
 import com.proof.user.entity.User;
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
+import java.util.Objects;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -51,4 +52,16 @@ public class Document {
 	@CreationTimestamp
 	@Column(name = "created_at", nullable = false, updatable = false)
 	private LocalDateTime createdAt;
+
+	public static Document create(User user, String title, DocType docType) {
+		Document document = new Document();
+		document.user = Objects.requireNonNull(user);
+		document.title = title;
+		document.docType = Objects.requireNonNull(docType);
+		return document;
+	}
+
+	public void rename(String title) {
+		this.title = title;
+	}
 }
