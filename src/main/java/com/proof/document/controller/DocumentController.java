@@ -24,54 +24,77 @@ import org.springframework.web.bind.annotation.*;
 @PreAuthorize("hasRole('PERSONAL')")
 @RequiredArgsConstructor
 public class DocumentController {
-	private final DocumentService service;
 
-	@PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-	@ResponseStatus(HttpStatus.CREATED)
-	public ApiResponse<DocumentDetailResponse> createPdf(@AuthenticationPrincipal LoginUser me,
-			@Valid @ModelAttribute DocumentCreateRequest request) {
-		return ApiResponse.ok(service.createPdf(me.userId(), request));
-	}
+    private final DocumentService service;
 
-	@PostMapping(value = "/github", consumes = MediaType.APPLICATION_JSON_VALUE)
-	@ResponseStatus(HttpStatus.CREATED)
-	public ApiResponse<DocumentDetailResponse> createGithub(@AuthenticationPrincipal LoginUser me,
-			@Valid @RequestBody DocumentGithubCreateRequest request) {
-		return ApiResponse.ok(service.createGithub(me.userId(), request));
-	}
+    @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @ResponseStatus(HttpStatus.CREATED)
+    public ApiResponse<DocumentDetailResponse> createPdf(
+            @AuthenticationPrincipal LoginUser me,
+            @Valid @ModelAttribute DocumentCreateRequest request) {
+        return ApiResponse.ok(service.createPdf(me.userId(), request));
+    }
 
-	@GetMapping
-	public ApiResponse<List<DocumentListResponse>> list(@AuthenticationPrincipal LoginUser me) {
-		return ApiResponse.ok(service.list(me.userId()));
-	}
+    @PostMapping(value = "/github", consumes = MediaType.APPLICATION_JSON_VALUE)
+    @ResponseStatus(HttpStatus.CREATED)
+    public ApiResponse<DocumentDetailResponse> createGithub(
+            @AuthenticationPrincipal LoginUser me,
+            @Valid @RequestBody DocumentGithubCreateRequest request) {
+        return ApiResponse.ok(service.createGithub(me.userId(), request));
+    }
 
-	@GetMapping("/{id}")
-	public ApiResponse<DocumentDetailResponse> detail(@AuthenticationPrincipal LoginUser me, @PathVariable Long id) {
-		return ApiResponse.ok(service.detail(me.userId(), id));
-	}
+    @PostMapping(value = "/{documentId}/versions", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @ResponseStatus(HttpStatus.CREATED)
+    public ApiResponse<DocumentDetailResponse> addPdfVersion(
+            @AuthenticationPrincipal LoginUser me,
+            @PathVariable Long documentId,
+            @Valid @ModelAttribute DocumentVersionCreateRequest request) {
+        return ApiResponse.ok(service.addPdfVersion(me.userId(), documentId, request));
+    }
 
-	@GetMapping("/{id}/versions/{versionId}/original")
-	public ResponseEntity<Resource> original(@AuthenticationPrincipal LoginUser me,
-			@PathVariable Long id, @PathVariable Long versionId) {
-		DocumentService.OriginalFile file = service.original(me.userId(), id, versionId);
-		MediaType contentType = file.docType() == DocType.GITHUB
-				? new MediaType("text", "plain", StandardCharsets.UTF_8) : MediaType.APPLICATION_PDF;
-		return ResponseEntity.ok().contentType(contentType)
-				.header(HttpHeaders.CONTENT_DISPOSITION,
-						ContentDisposition.attachment().filename(file.fileName(), StandardCharsets.UTF_8).build().toString())
-				.header(HttpHeaders.CACHE_CONTROL, "no-store")
-				.body(file.resource());
-	}
+    @GetMapping
+    public ApiResponse<List<DocumentListResponse>> list(@AuthenticationPrincipal LoginUser me) {
+        return ApiResponse.ok(service.list(me.userId()));
+    }
 
-	@PatchMapping("/{id}")
-	public ApiResponse<DocumentDetailResponse> rename(@AuthenticationPrincipal LoginUser me,
-			@PathVariable Long id, @Valid @RequestBody DocumentUpdateRequest request) {
-		return ApiResponse.ok(service.rename(me.userId(), id, request));
-	}
+    @GetMapping("/{id}")
+    public ApiResponse<DocumentDetailResponse> detail(
+            @AuthenticationPrincipal LoginUser me, @PathVariable Long id) {
+        return ApiResponse.ok(service.detail(me.userId(), id));
+    }
 
-	@DeleteMapping("/{id}")
-	@ResponseStatus(HttpStatus.NO_CONTENT)
-	public void delete(@AuthenticationPrincipal LoginUser me, @PathVariable Long id) {
-		service.delete(me.userId(), id);
-	}
+    @GetMapping("/{id}/versions/{versionId}/original")
+    public ResponseEntity<Resource> original(
+            @AuthenticationPrincipal LoginUser me,
+            @PathVariable Long id,
+            @PathVariable Long versionId) {
+        DocumentService.OriginalFile file = service.original(me.userId(), id, versionId);
+        MediaType contentType = file.docType() == DocType.GITHUB
+                ? new MediaType("text", "plain", StandardCharsets.UTF_8)
+                : MediaType.APPLICATION_PDF;
+
+        return ResponseEntity.ok()
+                .contentType(contentType)
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        ContentDisposition.attachment()
+                                .filename(file.fileName(), StandardCharsets.UTF_8)
+                                .build()
+                                .toString())
+                .header(HttpHeaders.CACHE_CONTROL, "no-store")
+                .body(file.resource());
+    }
+
+    @PatchMapping("/{id}")
+    public ApiResponse<DocumentDetailResponse> rename(
+            @AuthenticationPrincipal LoginUser me,
+            @PathVariable Long id,
+            @Valid @RequestBody DocumentUpdateRequest request) {
+        return ApiResponse.ok(service.rename(me.userId(), id, request));
+    }
+
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void delete(@AuthenticationPrincipal LoginUser me, @PathVariable Long id) {
+        service.delete(me.userId(), id);
+    }
 }
