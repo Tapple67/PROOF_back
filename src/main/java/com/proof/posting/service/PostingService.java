@@ -2,6 +2,7 @@ package com.proof.posting.service;
 
 import java.util.List;
 
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -143,5 +144,21 @@ public class PostingService {
                     List.of());
         }
         return posting;
+    }
+
+    // 자사 공고를 삭제하고 연결된 기록 때문에 삭제할 수 없으면 반환
+    @Transactional
+    public void delete(LoginUser me, Long postingId) {
+        Posting posting = requireOwnedPosting(me, postingId);
+
+        try {
+            postingRepository.delete(posting);
+            postingRepository.flush();
+        } catch (DataIntegrityViolationException ex) {
+            throw new ProofException(
+                    ErrorCode.CONFLICT,
+                    "연결된 기록이 있어 공고를 삭제할 수 없습니다.",
+                    List.of());
+        }
     }
 }

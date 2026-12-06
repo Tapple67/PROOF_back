@@ -3,6 +3,7 @@ package com.proof.posting.controller;
 import java.util.List;
 
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -44,12 +45,20 @@ public class PostingController {
     public ApiResponse<PostingDetailResponse> detail(@PathVariable("postingId") Long postingId) {
         return ApiResponse.ok(postingService.detail(postingId));
     }
-    // 기업 담당자가 자사 공고를 수정
-    @PutMapping("/postings1/{postingId}")
+    // 공고 수정
+    @PutMapping("/postings2/{postingId}")
     public ApiResponse<Long> update(
             @AuthenticationPrincipal LoginUser me,
             @PathVariable("postingId") Long postingId,
             @Valid @RequestBody PostingUpdateRequest request) {
         return ApiResponse.ok(postingService.update(me, postingId, request));
+    }
+    // 공고 삭제
+    @DeleteMapping("/postings3/{postingId}")
+    public ApiResponse<Void> delete(
+            @AuthenticationPrincipal LoginUser me,
+            @PathVariable("postingId") Long postingId) {
+        postingService.delete(me, postingId);
+        return ApiResponse.ok(null);
     }
 }
