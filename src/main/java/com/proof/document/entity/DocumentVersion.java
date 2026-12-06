@@ -18,7 +18,7 @@ import org.hibernate.type.SqlTypes;
  */
 @Entity
 @Table(name = "document_versions")
-@Getter
+@Getter 
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class DocumentVersion {
 
