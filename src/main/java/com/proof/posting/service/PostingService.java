@@ -157,7 +157,7 @@ public class PostingService {
         } catch (DataIntegrityViolationException ex) {
             throw new ProofException(
                     ErrorCode.CONFLICT,
-                    "연결된 기록이 있어 공고를 삭제할 수 없습니다.",
+                    "공고를 삭제할 수 없습니다.",
                     List.of());
         }
     }
