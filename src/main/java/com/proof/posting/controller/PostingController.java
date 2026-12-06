@@ -2,11 +2,11 @@ package com.proof.posting.controller;
 
 import java.util.List;
 
-import org.springframework.data.web.PageableDefault;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -15,6 +15,7 @@ import com.proof.global.common.ApiResponse;
 import com.proof.global.security.LoginUser;
 import com.proof.posting.dto.PostingCreateRequest;
 import com.proof.posting.dto.PostingDetailResponse;
+import com.proof.posting.dto.PostingUpdateRequest;
 import com.proof.posting.service.PostingService;
 
 import jakarta.validation.Valid;
@@ -42,5 +43,13 @@ public class PostingController {
     @GetMapping("/postings1/{postingId}")
     public ApiResponse<PostingDetailResponse> detail(@PathVariable("postingId") Long postingId) {
         return ApiResponse.ok(postingService.detail(postingId));
+    }
+    // 기업 담당자가 자사 공고를 수정
+    @PutMapping("/postings1/{postingId}")
+    public ApiResponse<Long> update(
+            @AuthenticationPrincipal LoginUser me,
+            @PathVariable("postingId") Long postingId,
+            @Valid @RequestBody PostingUpdateRequest request) {
+        return ApiResponse.ok(postingService.update(me, postingId, request));
     }
 }

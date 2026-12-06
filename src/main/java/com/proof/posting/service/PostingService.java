@@ -12,6 +12,7 @@ import com.proof.global.common.ProofException;
 import com.proof.global.security.LoginUser;
 import com.proof.posting.dto.PostingCreateRequest;
 import com.proof.posting.dto.PostingDetailResponse;
+import com.proof.posting.dto.PostingUpdateRequest;
 import com.proof.posting.dto.RequirementResponse;
 import com.proof.posting.entity.Posting;
 import com.proof.posting.entity.PostingStatus;
@@ -29,9 +30,78 @@ public class PostingService {
     private final UserRepository userRepository;
     private final RequirementRepository requirementRepository;
 
+    // 공고 등록: 로그인 담당자의 소속 기업으로 임시 저장하거나 게시
     @Transactional
     public Long create(LoginUser me, PostingCreateRequest request) {
-        // 로그인한 회원을 조회하고 현재 소속 기업을 확인
+        Company company = requireCompany(me);
+
+        PostingStatus status = request.getStatus();
+        if (status != PostingStatus.DRAFT && status != PostingStatus.OPEN) {
+            throw new ProofException(
+                    ErrorCode.VALIDATION_FAILED,
+                    ErrorCode.VALIDATION_FAILED.getMessage(),
+                    List.of(new ApiResponse.FieldErrorDetail(
+                            "status", "DRAFT 또는 OPEN을 입력해 주세요.")));
+        }
+        return postingRepository.insertManual(company, request);
+    }
+
+    // 공고 목록: 게시 중인 공고의 ID, 공고명, 기업명을 반환
+    @Transactional(readOnly = true)
+    public List<PostingDetailResponse> list() {
+        return postingRepository.findAllByStatus(PostingStatus.OPEN)
+                .stream()
+                .map(PostingDetailResponse::from)
+                .toList();
+    }
+
+    // 공고 상세: 게시 중인 공고와 현재 버전에 속한 요건을 함께 반환
+    @Transactional(readOnly = true)
+    public PostingDetailResponse detail(Long postingId) {
+        Posting posting = postingRepository.findByIdAndStatus(postingId, PostingStatus.OPEN)
+                .orElseThrow(() -> new ProofException(
+                        ErrorCode.NOT_FOUND,
+                        ErrorCode.NOT_FOUND.getMessage(),
+                        List.of()));
+
+        List<RequirementResponse> requirements = requirementRepository
+                .findAllByPosting_IdAndPostingVersion(
+                        posting.getId(), posting.getCurrentVersion())
+                .stream()
+                .map(RequirementResponse::from)
+                .toList();
+        return PostingDetailResponse.from(posting, requirements);
+    }
+
+    // 공고 수정: 자사 공고인지 확인하고 같은 공고 ID의 내용을 변경
+    @Transactional
+    public Long update(LoginUser me, Long postingId, PostingUpdateRequest request) {
+        Posting posting = requireOwnedPosting(me, postingId);
+
+        // 현재 상태를 유지하거나 임시 저장한 공고를 게시 가능
+        PostingStatus currentStatus = posting.getStatus();
+        PostingStatus requestedStatus = request.getStatus();
+
+        if (requestedStatus != currentStatus
+                && !(currentStatus == PostingStatus.DRAFT
+                        && requestedStatus == PostingStatus.OPEN)) {
+            throw new ProofException(
+                    ErrorCode.VALIDATION_FAILED,
+                    ErrorCode.VALIDATION_FAILED.getMessage(),
+                    List.of(new ApiResponse.FieldErrorDetail(
+                            "status", "상태 변경은 임시 저장된 공고를 게시할 때만 가능합니다.")));
+        }
+
+        postingRepository.updateOwnedPosting(
+                posting.getId(),
+                posting.getCompany().getId(),
+                request,
+                requestedStatus.name());
+        return postingId;
+    }
+
+    // 로그인한 기업 담당자의 토큰 정보와 DB의 현재 소속 기업을 대조
+    private Company requireCompany(LoginUser me) {
         if (me == null) {
             throw new ProofException(
                     ErrorCode.UNAUTHORIZED,
@@ -52,44 +122,26 @@ public class PostingService {
                     ErrorCode.FORBIDDEN.getMessage(),
                     List.of());
         }
+        return company;
+    }
 
-        // 등록 화면에서 허용하는 상태인지 확인한 뒤 공고를 저장
-        PostingStatus status = request.getStatus();
-        if (status != PostingStatus.DRAFT && status != PostingStatus.OPEN) {
+    // 변경할 공고를 잠근 뒤 게시 기업과 담당자의 소속 기업이 같은지 확인
+    private Posting requireOwnedPosting(LoginUser me, Long postingId) {
+        Company company = requireCompany(me);
+
+        Posting posting = postingRepository.findForUpdate(postingId)
+                .orElseThrow(() -> new ProofException(
+                        ErrorCode.NOT_FOUND,
+                        ErrorCode.NOT_FOUND.getMessage(),
+                        List.of()));
+
+        Company owner = posting.getCompany();
+        if (owner == null || !company.getId().equals(owner.getId())) {
             throw new ProofException(
-                    ErrorCode.VALIDATION_FAILED,
-                    ErrorCode.VALIDATION_FAILED.getMessage(),
-                    List.of(new ApiResponse.FieldErrorDetail(
-                            "status", "DRAFT 또는 OPEN을 입력해 주세요.")));
+                    ErrorCode.FORBIDDEN,
+                    ErrorCode.FORBIDDEN.getMessage(),
+                    List.of());
         }
-
-        return postingRepository.insertManual(company, request);
-    }
-
-    // 게시 중인 공고를 조회해 각 공고의 ID,공고명,기업명을 반환
-    @Transactional(readOnly = true)
-    public List<PostingDetailResponse> list() {
-        return postingRepository.findAllByStatus(PostingStatus.OPEN)
-                .stream()
-                .map(PostingDetailResponse::from)
-                .toList();
-    }
-
-    @Transactional(readOnly = true)
-    public PostingDetailResponse detail(Long postingId) {
-    // 목록과 동일하게 OPEN 상태인 공고만 조회
-    Posting posting = postingRepository.findByIdAndStatus(postingId, PostingStatus.OPEN)
-            .orElseThrow(() -> new ProofException(
-                    ErrorCode.NOT_FOUND,
-                    ErrorCode.NOT_FOUND.getMessage(),
-                    List.of()));
-
-    // 조회한 공고의 현재 버전에 해당하는 요건을 응답
-    List<RequirementResponse> requirements = requirementRepository
-            .findAllByPosting_IdAndPostingVersion(posting.getId(), posting.getCurrentVersion())
-            .stream()
-            .map(RequirementResponse::from)
-            .toList();
-        return PostingDetailResponse.from(posting, requirements);
+        return posting;
     }
 }
