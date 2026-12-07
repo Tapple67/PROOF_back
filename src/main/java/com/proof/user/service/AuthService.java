@@ -4,10 +4,13 @@ import com.proof.global.common.ErrorCode;
 import com.proof.global.common.ProofException;
 import com.proof.global.security.JwtProvider;
 import com.proof.global.security.LoginUser;
+import com.proof.global.security.RefreshTokenStore;
+import com.proof.user.dto.AuthResult;
 import com.proof.user.dto.LoginRequest;
 import com.proof.user.dto.LoginResponse;
 import com.proof.user.dto.SignUpRequest;
 import com.proof.user.dto.SignUpResponse;
+import com.proof.user.dto.TokenResponse;
 import com.proof.user.entity.User;
 import com.proof.user.repository.UserRepository;
 import java.util.regex.Pattern;
@@ -27,6 +30,7 @@ public class AuthService {
 	private final UserRepository userRepository;
 	private final PasswordEncoder passwordEncoder;
 	private final JwtProvider jwtProvider;
+	private final RefreshTokenStore refreshTokenStore;
 
 	@Transactional
 	public SignUpResponse signUp(SignUpRequest request) {
@@ -54,7 +58,7 @@ public class AuthService {
 	}
 
 	@Transactional(readOnly = true)
-	public LoginResponse login(LoginRequest request) {
+	public AuthResult<LoginResponse> login(LoginRequest request) {
 		// 1. 이메일 정리: 앞뒤 공백 제거 + 소문자 (가입할 때 저장한 형태와 맞추기)
 		String email = request.email().trim().toLowerCase();
 
@@ -67,14 +71,47 @@ public class AuthService {
 			throw new ProofException(ErrorCode.INVALID_CREDENTIALS);
 		}
 
-		// 4. 토큰에 넣을 로그인 정보
+		// 4. 토큰 발급 + 응답
+		return issueLogin(user);
+	}
+
+	/**
+	 * 토큰 재발급 — 쿠키의 Refresh Token으로 새 Access Token을 준다.
+	 * <p>Refresh Token도 새 것으로 바꾸고 이전 것은 지운다 (한 번 쓴 토큰은 다시 못 씀).
+	 */
+	@Transactional(readOnly = true)
+	public AuthResult<TokenResponse> refresh(String refreshToken) {
+		// 1. 저장소에서 꺼내면서 지우기 — 없음 · 만료 · 이미 쓴 토큰이면 401
+		Long userId = refreshTokenStore.consume(refreshToken)
+				.orElseThrow(() -> new ProofException(ErrorCode.REFRESH_EXPIRED));
+
+		// 2. 회원 다시 읽기 — 역할 · 소속이 바뀌었을 수 있으므로 토큰 내용을 새로 채운다
+		User user = userRepository.findWithCompanyById(userId)
+				.orElseThrow(() -> new ProofException(ErrorCode.REFRESH_EXPIRED));
+
+		// 3. 새 Access · Refresh 발급
+		String accessToken = jwtProvider.createAccessToken(toLoginUser(user));
+		String newRefreshToken = refreshTokenStore.issue(user.getId());
+		return new AuthResult<>(new TokenResponse(accessToken, jwtProvider.getAccessTokenValiditySeconds()),
+				newRefreshToken);
+	}
+
+	/** 로그아웃 — Refresh Token을 지운다 (없어도 오류 아님). Access Token은 남은 시간 동안 유효 */
+	public void logout(String refreshToken) {
+		refreshTokenStore.delete(refreshToken);
+	}
+
+	/** 로그인 — Access · Refresh 발급 + 로그인 응답 */
+	private AuthResult<LoginResponse> issueLogin(User user) {
+		String accessToken = jwtProvider.createAccessToken(toLoginUser(user));
+		String refreshToken = refreshTokenStore.issue(user.getId());
+		return new AuthResult<>(
+				LoginResponse.of(accessToken, jwtProvider.getAccessTokenValiditySeconds(), user), refreshToken);
+	}
+
+	/** 토큰에 넣을 로그인 정보 (sub · role · companyId) */
+	private static LoginUser toLoginUser(User user) {
 		Long companyId = user.getCompany() == null ? null : user.getCompany().getId();
-		LoginUser loginUser = new LoginUser(user.getId(), user.getRole(), companyId);
-
-		// 5. 토큰 발급
-		String accessToken = jwtProvider.createAccessToken(loginUser);
-
-		// 6. 응답
-		return LoginResponse.of(accessToken, jwtProvider.getAccessTokenValiditySeconds(), user);
+		return new LoginUser(user.getId(), user.getRole(), companyId);
 	}
 }
