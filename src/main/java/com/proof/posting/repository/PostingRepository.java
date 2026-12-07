@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.proof.company.entity.Company;
 import com.proof.posting.dto.PostingCreateRequest;
 import com.proof.posting.dto.PostingUpdateRequest;
+import com.proof.posting.entity.CollectSource;
 import com.proof.posting.entity.Posting;
 import com.proof.posting.entity.PostingStatus;
 
@@ -51,7 +52,7 @@ public interface PostingRepository extends JpaRepository<Posting, Long> {
             @Param("request") PostingCreateRequest request,
             @Param("status") String status);
 
-    // 현재 MySQL 연결에서 생성한 공고 ID를 조회
+    // MySQL 연결에서 생성한 공고 ID를 조회
     @Query(value = "SELECT LAST_INSERT_ID()", nativeQuery = true)
     Long findLastInsertedId();
 
@@ -60,13 +61,13 @@ public interface PostingRepository extends JpaRepository<Posting, Long> {
 
     Optional<Posting> findByIdAndStatus(Long id, PostingStatus status);
 
-    // 수정 대상 공고를 조회하고 트랜잭션이 끝날 때까지 해당 행을 잠근다.
+    // 수정 대상 공고를 조회하고 트랜잭션이 끝날 때까지 해당 행을 잠금
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select p from Posting p where p.id = :postingId")
     Optional<Posting> findForUpdate(@Param("postingId") Long postingId);
 
     // 자사 공고의 화면 입력값을 수정
-    // 본문을 덮어쓰기 전에 기존 본문과 비교하여 변경된 경우에만 버전을 올린다.
+    // 본문을 덮어쓰기 전에 기존 본문과 비교하여 변경된 경우에만 버전을 올림
     @Modifying
     @Query(value = """
             UPDATE postings
@@ -90,4 +91,7 @@ public interface PostingRepository extends JpaRepository<Posting, Long> {
             @Param("companyId") Long companyId,
             @Param("request") PostingUpdateRequest request,
             @Param("status") String status);
+
+    // 수집처와 외부 공고 ID가 같은 기존 공고를 확인
+    Optional<Posting> findByCollectSourceAndExternalId(CollectSource collectSource, String externalId);
 }

@@ -42,4 +42,21 @@ public class CoverLetterAnswer {
 	/** 글자 수 제한 (예: 1,000자) */
 	@Column(name = "char_limit")
 	private Integer charLimit;
+
+	// 문항과 답변이 속한 자기소개서 버전
+	public static CoverLetterAnswer create(
+            DocumentVersion version,
+            int questionNo,
+            String question,
+            String answer,
+            Integer charLimit) {
+
+        CoverLetterAnswer item = new CoverLetterAnswer();
+        item.version = version;
+        item.questionNo = questionNo;
+        item.question = question;
+        item.answer = answer;
+        item.charLimit = charLimit;
+        return item;
+    }
 }

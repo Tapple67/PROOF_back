@@ -1,5 +1,6 @@
 package com.proof.document.repository;
 
+import com.proof.document.entity.DocType;
 import com.proof.document.entity.Document;
 import jakarta.persistence.LockModeType;
 import java.util.List;
@@ -20,4 +21,7 @@ public interface DocumentRepository extends JpaRepository<Document, Long> {
     Optional<Document> findOwnedDocumentForUpdate(
             @Param("id") Long id,
             @Param("userId") Long userId);
+
+    // 로그인한 사용자의 자료를 종류별로 최신 등록순으로 조회한다.
+    List<Document> findAllByUser_IdAndDocTypeOrderByIdDesc(Long userId, DocType docType);
 }
