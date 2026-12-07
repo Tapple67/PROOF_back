@@ -161,3 +161,4 @@
 |---|---|
 | `PROOF_front` | React 웹 화면 (개인·기업·관리자) |
 | `PROOF_python` | FastAPI RAG·벡터 검색·첨삭 서버 |
+readme 파일 생성
