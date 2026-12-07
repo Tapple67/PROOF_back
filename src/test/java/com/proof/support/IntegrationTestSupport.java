@@ -20,7 +20,9 @@ import jakarta.persistence.EntityManagerFactory;
  * 각 테스트는 @Transactional이라 끝나면 저장한 데이터가 롤백된다.
  */
 @SpringBootTest(properties = {"spring.jpa.properties.hibernate.generate_statistics=true",
-		"jwt.secret=" + IntegrationTestSupport.TEST_JWT_SECRET})
+		"jwt.secret=" + IntegrationTestSupport.TEST_JWT_SECRET,
+		// 테스트는 더미 데이터만 쓴다 (로컬 테스트 계정 · 승인 대기 기업이 건수 검사에 섞이지 않게)
+		"spring.sql.init.data-locations=classpath:db/dummy-data-3000.sql"})
 @AutoConfigureMockMvc
 @Transactional
 public abstract class IntegrationTestSupport {

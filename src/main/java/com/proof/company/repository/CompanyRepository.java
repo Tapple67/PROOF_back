@@ -12,6 +12,9 @@ import com.proof.company.entity.Company;
 // table: companies
 public interface CompanyRepository extends JpaRepository<Company, Long> {
 
+	/** 기업 가입 — 같은 사업자등록번호가 이미 있는지 */
+	boolean existsByBusinessRegNo(String businessRegNo);
+
 	/**
 	 * 승인 상태 · 키워드(회사명 · 사업자등록번호 부분 일치)로 조회
 	 * <p>status · keyword가 null이면 그 조건은 빼고 조회한다.

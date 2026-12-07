@@ -64,6 +64,7 @@ CREATE TABLE postings (
   current_version INT NOT NULL DEFAULT 1 COMMENT '현재 공고 버전 (요건을 고치면 +1)',
   status VARCHAR(20) NOT NULL DEFAULT 'DRAFT' COMMENT '게시 상태 → 코드값 POSTING_STATUS (임시 저장 / 게시 중 / 마감 / 비공개)',
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) COMMENT '등록·수집 일시',
+  embedding JSON NULL COMMENT '채용공고 본문 전체를 대표하는 임베딩 벡터',
   PRIMARY KEY (id),
   UNIQUE KEY uk_postings_collect_source_external_id (collect_source, external_id),
   KEY idx_postings_status_close_at (status, close_at),
@@ -139,6 +140,7 @@ CREATE TABLE document_versions (
   extract_method VARCHAR(20) NULL COMMENT '텍스트 추출 방식 → 코드값 EXTRACT_METHOD (텍스트 PDF / OCR / GitHub)',
   parse_status VARCHAR(20) NOT NULL DEFAULT 'PENDING' COMMENT '추출 상태 → 코드값 PARSE_STATUS (P03 ''텍스트 추출 완료 / OCR 완료'')',
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) COMMENT '업로드 일시',
+  embedding JSON NULL COMMENT '해당 자료 버전 전체를 대표하는 임베딩 벡터',
   PRIMARY KEY (id),
   UNIQUE KEY uk_document_versions_document_id_version_no (document_id, version_no),
   CONSTRAINT fk_document_versions_document_id FOREIGN KEY (document_id) REFERENCES documents (id) ON DELETE RESTRICT
@@ -332,3 +334,4 @@ CREATE TABLE push_tokens (
   KEY idx_push_tokens_user_id (user_id),
   CONSTRAINT fk_push_tokens_user_id FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '푸시 토큰 — [2차] Flutter 앱 FCM 기기 토큰 — 관심 공고 마감 D-3 푸시';
+
