@@ -1,10 +1,12 @@
 package com.proof.posting.service;
 
 import java.util.List;
+import java.util.function.Predicate;
 
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 import com.proof.company.entity.Company;
 import com.proof.global.common.ApiResponse;
@@ -15,6 +17,7 @@ import com.proof.posting.dto.PostingCreateRequest;
 import com.proof.posting.dto.PostingDetailResponse;
 import com.proof.posting.dto.PostingUpdateRequest;
 import com.proof.posting.dto.RequirementResponse;
+import com.proof.posting.entity.CollectSource;
 import com.proof.posting.entity.Posting;
 import com.proof.posting.entity.PostingStatus;
 import com.proof.posting.repository.PostingRepository;
@@ -161,4 +164,32 @@ public class PostingService {
                     List.of());
         }
     }
+
+    // 외부 공고 한 건의 판별 결과
+    public enum CollectionResult {
+        NEW,
+        UPDATED,
+        DUPLICATE
+        }
+
+   // 고용24의 외부 공고 ID로 기존 공고를 찾고, 수집된 값과 비교한다.
+   @Transactional(readOnly = true)
+        public CollectionResult classifyWork24Posting(
+                String externalId,
+                Predicate<Posting> hasChanged) {
+
+        if (!StringUtils.hasText(externalId)) {
+                throw new ProofException(
+                        ErrorCode.VALIDATION_FAILED,
+                        ErrorCode.VALIDATION_FAILED.getMessage(),
+                        List.of(new ApiResponse.FieldErrorDetail(
+                                "externalId", "외부 공고 ID가 필요합니다.")));
+        }
+
+        return postingRepository
+                .findByCollectSourceAndExternalId(CollectSource.WORK24, externalId)
+                .map(posting -> hasChanged.test(posting)
+                        ? CollectionResult.UPDATED : CollectionResult.DUPLICATE)
+                .orElse(CollectionResult.NEW);
+        }
 }
