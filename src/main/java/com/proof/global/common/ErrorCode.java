@@ -31,7 +31,10 @@ public enum ErrorCode {
 
 	// 기업 승인·반려
 	REVIEW_NOTE_REQUIRED(HttpStatus.BAD_REQUEST, "반려할 때는 사유를 입력해야 합니다."),
-	ALREADY_REVIEWED(HttpStatus.CONFLICT, "이미 승인 또는 반려된 신청입니다.");
+	ALREADY_REVIEWED(HttpStatus.CONFLICT, "이미 승인 또는 반려된 신청입니다."),
+
+	// 승인 전 기업 차단
+	COMPANY_NOT_APPROVED(HttpStatus.FORBIDDEN, "기업 승인 후 이용할 수 있습니다.");
 
 	private final HttpStatus status;
 	private final String message;
