@@ -1,13 +1,19 @@
 package com.proof.application.service;
 
 import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.proof.analysis.repository.RequirementResultRepository;
 import com.proof.application.dto.ApplicationDetailResponse;
+import com.proof.application.dto.ApplicationDetailResponse.EvidenceItem;
+import com.proof.application.dto.ApplicationDetailResponse.RequirementReview;
 import com.proof.application.dto.ApplicationSubmitRequest;
 import com.proof.application.entity.Application;
 import com.proof.application.repository.ApplicationRepository;
@@ -29,7 +35,9 @@ public class ApplicationService {
     private final ApplicationRepository applicationRepository;
     private final UserRepository userRepository;
     private final PostingRepository postingRepository;
+    private final RequirementResultRepository requirementResultRepository;
 
+    // 지원자가 선택한 분석 ID로 지원서를 제출
     @Transactional
     public Long submit(LoginUser me, Long postingId, ApplicationSubmitRequest request) {
         if (me == null) {
@@ -39,7 +47,6 @@ public class ApplicationService {
                     List.of());
         }
 
-        // 분석을 확인해 제출하고 DB의 중복 지원 오류를 반환
         int inserted;
         try {
             inserted = applicationRepository.insertSubmission(
@@ -69,7 +76,6 @@ public class ApplicationService {
     @Transactional(readOnly = true)
     public List<ApplicationDetailResponse> list(LoginUser me, Long postingId) {
         Long companyId = requireCompanyId(me);
-
         Posting posting = postingRepository.findById(postingId)
                 .orElseThrow(() -> new ProofException(
                         ErrorCode.NOT_FOUND,
@@ -90,18 +96,41 @@ public class ApplicationService {
                 .toList();
     }
 
-    // 지원서 ID를 직접 요청해도 자사 공고에 접수된 지원서만 조회
+    // 자사 지원서의 상세 정보와 제출 당시 분석의 요건별 근거를 반환
     @Transactional(readOnly = true)
     public ApplicationDetailResponse detail(LoginUser me, Long applicationId) {
         Long companyId = requireCompanyId(me);
-
         Application application = applicationRepository
                 .findByIdAndPosting_Company_Id(applicationId, companyId)
                 .orElseThrow(() -> new ProofException(
                         ErrorCode.NOT_FOUND,
                         ErrorCode.NOT_FOUND.getMessage(),
                         List.of()));
-        return ApplicationDetailResponse.from(application);
+
+        Long analysisId = application.getAnalysis().getId();
+        var rows = requirementResultRepository.findReviewRowsByAnalysisId(analysisId);
+
+        // 판정 ID를 기준으로 묶어 한 요건에 속한 근거들을 함께 담는다.
+        Map<Long, RequirementReview> results = new LinkedHashMap<>();
+        for (var row : rows) {
+            RequirementReview result = results.computeIfAbsent(
+                    row.getResultId(),
+                    id -> new RequirementReview(
+                            row.getRequirementId(),
+                            row.getRequirementContent(),
+                            row.getVerdict(),
+                            new ArrayList<>()));
+
+            if (row.getEvidenceId() != null) {
+                result.getEvidences().add(new EvidenceItem(
+                        row.getEvidenceId(),
+                        row.getSourceType(),
+                        row.getEvidenceQuote()));
+            }
+        }
+        ApplicationDetailResponse response = ApplicationDetailResponse.from(application);
+        response.setRequirementResults(List.copyOf(results.values()));
+        return response;
     }
 
     // 로그인 회원의 현재 소속 기업과 토큰의 기업 담당자 정보를 확인

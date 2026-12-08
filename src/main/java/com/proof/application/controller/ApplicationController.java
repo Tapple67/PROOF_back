@@ -40,7 +40,7 @@ public class ApplicationController {
             @PathVariable("postingId1") Long postingId1) {
         return ApiResponse.ok(applicationService.list(me, postingId1));
     }
-    // 기업의 공고에 제출된 지원서 상세 조회 
+    // 기업의 공고에 제출된 지원서 상세 조회 및 요건별 근거 조회
     @GetMapping("/applications/{applicationId}")
     public ApiResponse<ApplicationDetailResponse> detail(
             @AuthenticationPrincipal LoginUser me,
