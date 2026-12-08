@@ -14,6 +14,7 @@ import com.proof.analysis.repository.RequirementResultRepository;
 import com.proof.application.dto.ApplicationDetailResponse;
 import com.proof.application.dto.ApplicationDetailResponse.EvidenceItem;
 import com.proof.application.dto.ApplicationDetailResponse.RequirementReview;
+import com.proof.application.dto.ApplicationStatusUpdateRequest;
 import com.proof.application.dto.ApplicationSubmitRequest;
 import com.proof.application.entity.Application;
 import com.proof.application.repository.ApplicationRepository;
@@ -156,5 +157,26 @@ public class ApplicationService {
                     List.of());
         }
         return company.getId();
+    }
+
+    @Transactional
+    public void updateStatus(
+        LoginUser me, Long applicationId, ApplicationStatusUpdateRequest request) {
+
+    Long companyId = requireCompanyId(me);
+
+    int updated = applicationRepository.updateReviewStatus(
+            applicationId,
+            companyId,
+            request.getStatus().name());
+
+        // 같은 상태를 다시 요청하면 변경 건수가 0일 수 있어 자사 지원서의 존재를 확인
+        if (updated == 0 && applicationRepository
+                .findByIdAndPosting_Company_Id(applicationId, companyId).isEmpty()) {
+            throw new ProofException(
+                    ErrorCode.NOT_FOUND,
+                    ErrorCode.NOT_FOUND.getMessage(),
+                    List.of());
+        }
     }
 }

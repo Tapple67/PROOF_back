@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.proof.application.dto.ApplicationDetailResponse;
+import com.proof.application.dto.ApplicationStatusUpdateRequest;
 import com.proof.application.dto.ApplicationSubmitRequest;
 import com.proof.application.service.ApplicationService;
 import com.proof.global.common.ApiResponse;
@@ -46,5 +47,14 @@ public class ApplicationController {
             @AuthenticationPrincipal LoginUser me,
             @PathVariable("applicationId") Long applicationId) {
         return ApiResponse.ok(applicationService.detail(me, applicationId)); 
+    }
+    // 기업 담당자의 자사 지원서 상태 변경
+    @PostMapping("/applications/{applicationId}/status")
+    public ApiResponse<Void> updateStatus(
+            @AuthenticationPrincipal LoginUser me,
+            @PathVariable("applicationId") Long applicationId,
+            @Valid @RequestBody ApplicationStatusUpdateRequest request) {
+        applicationService.updateStatus(me, applicationId, request);
+        return ApiResponse.ok(null);
     }
 }
