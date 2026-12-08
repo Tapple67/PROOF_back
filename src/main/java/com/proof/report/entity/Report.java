@@ -67,4 +67,29 @@ public class Report {
 	@CreationTimestamp
 	@Column(name = "created_at", nullable = false, updatable = false)
 	private LocalDateTime createdAt;
+
+	/** 신고 접수 — 상태는 RECEIVED로 시작한다 */
+	public static Report create(User reporter, ReportTarget targetType, Long targetId, String reason, String memo) {
+		Report report = new Report();
+		report.reporter = reporter;
+		report.targetType = targetType;
+		report.targetId = targetId;
+		report.reason = reason;
+		report.memo = memo;
+		return report;
+	}
+
+	/** 처리 완료됐는지 — 완료된 신고는 다시 바꾸지 않는다 */
+	public boolean isDone() {
+		return status == ReportStatus.DONE;
+	}
+
+	/** 관리자 처리 — DONE으로 바꿀 때만 처리 일시를 남긴다 */
+	public void handle(ReportStatus status, String handleNote) {
+		this.status = status;
+		this.handleNote = handleNote;
+		if (status == ReportStatus.DONE) {
+			this.handledAt = LocalDateTime.now();
+		}
+	}
 }
