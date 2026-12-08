@@ -45,4 +45,29 @@ public class PushToken {
 	@UpdateTimestamp
 	@Column(name = "updated_at", nullable = false)
 	private LocalDateTime updatedAt;
+
+	/** 새 기기 토큰 등록 */
+	public static PushToken create(User user, String token, PushPlatform platform) {
+		PushToken pushToken = new PushToken();
+		pushToken.user = user;
+		pushToken.token = token;
+		pushToken.platform = platform;
+		return pushToken;
+	}
+
+	/** 이 토큰의 주인인지 */
+	public boolean isOwnedBy(Long userId) {
+		return user.getId().equals(userId);
+	}
+
+	/**
+	 * 이미 있는 토큰을 다시 등록 — 한 기기에서 다른 계정으로 로그인했으면 회원을 바꾼다.
+	 * <p>값이 그대로여도 갱신 시각은 바뀌어야 하므로 updatedAt을 직접 넣는다
+	 * (@UpdateTimestamp는 바뀐 값이 있어 UPDATE가 나갈 때만 채워진다).
+	 */
+	public void refresh(User user, PushPlatform platform) {
+		this.user = user;
+		this.platform = platform;
+		this.updatedAt = LocalDateTime.now();
+	}
 }
