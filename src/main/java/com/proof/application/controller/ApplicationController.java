@@ -1,12 +1,16 @@
 package com.proof.application.controller;
 
+import java.util.List;
+
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.proof.application.dto.ApplicationDetailResponse;
 import com.proof.application.dto.ApplicationSubmitRequest;
 import com.proof.application.service.ApplicationService;
 import com.proof.global.common.ApiResponse;
@@ -27,7 +31,20 @@ public class ApplicationController {
             @AuthenticationPrincipal LoginUser me,
             @PathVariable("postingId") Long postingId,
             @Valid @RequestBody ApplicationSubmitRequest request) {
-
         return ApiResponse.ok(applicationService.submit(me, postingId, request));
+    }
+    // 기업이 게시한 공고의 지원서 목록 조회
+    @GetMapping("/postings/{postingId1}/applications")
+    public ApiResponse<List<ApplicationDetailResponse>> list(
+            @AuthenticationPrincipal LoginUser me,
+            @PathVariable("postingId1") Long postingId1) {
+        return ApiResponse.ok(applicationService.list(me, postingId1));
+    }
+    // 기업의 공고에 제출된 지원서 상세 조회 
+    @GetMapping("/applications/{applicationId}")
+    public ApiResponse<ApplicationDetailResponse> detail(
+            @AuthenticationPrincipal LoginUser me,
+            @PathVariable("applicationId") Long applicationId) {
+        return ApiResponse.ok(applicationService.detail(me, applicationId)); 
     }
 }

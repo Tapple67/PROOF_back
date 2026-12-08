@@ -1,5 +1,8 @@
 package com.proof.application.repository;
 
+import java.util.List;
+import java.util.Optional;
+
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -26,4 +29,10 @@ public interface ApplicationRepository extends JpaRepository<Application, Long> 
 
     @Query(value = "SELECT LAST_INSERT_ID()", nativeQuery = true)
     Long findLastInsertedId();
+
+    // 해당 기업이 게시한 공고의 지원서 목록을 조회
+    List<Application> findAllByPosting_IdAndPosting_Company_Id(Long postingId, Long companyId);
+
+    // 기업의 공고에 제출된 지원서만 상세 조회
+    Optional<Application> findByIdAndPosting_Company_Id(Long applicationId, Long companyId);
 }
