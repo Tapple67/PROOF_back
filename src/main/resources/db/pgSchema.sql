@@ -13,8 +13,7 @@
 --   - 컬럼·테이블 설명은 COMMENT ON 문으로 파일 끝에 모음
 --   - CREATE DATABASE / USE 없음: 접속한 DB에 바로 생성
 -- =====================================================================
-CREATE DATABASE if EXISTS proof;
-use DATABASE proof;
+
 CREATE EXTENSION IF NOT EXISTS vector;
 
 DROP TABLE IF EXISTS push_tokens CASCADE;
