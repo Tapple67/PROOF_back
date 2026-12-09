@@ -37,7 +37,14 @@ public enum ErrorCode {
 	ALREADY_REVIEWED(HttpStatus.CONFLICT, "이미 승인 또는 반려된 신청입니다."),
 
 	// 승인 전 기업 차단
-	COMPANY_NOT_APPROVED(HttpStatus.FORBIDDEN, "기업 승인 후 이용할 수 있습니다.");
+	COMPANY_NOT_APPROVED(HttpStatus.FORBIDDEN, "기업 승인 후 이용할 수 있습니다."),
+
+	// 신고
+	TARGET_NOT_FOUND(HttpStatus.NOT_FOUND, "신고할 대상을 찾을 수 없습니다."),
+	DUPLICATE_REPORT(HttpStatus.CONFLICT, "이미 접수된 신고가 처리 중입니다."),
+	HANDLE_NOTE_REQUIRED(HttpStatus.BAD_REQUEST, "처리 완료할 때는 처리 내용을 입력해야 합니다."),
+	INVALID_HIDE_TARGET(HttpStatus.BAD_REQUEST, "공고 신고만 공고를 비공개로 돌릴 수 있습니다."),
+	ALREADY_HANDLED(HttpStatus.CONFLICT, "이미 처리 완료된 신고입니다.");
 
 	private final HttpStatus status;
 	private final String message;

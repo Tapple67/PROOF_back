@@ -1,10 +1,14 @@
 package com.proof.company.controller;
 
+import org.springframework.core.io.Resource;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -20,6 +24,7 @@ import com.proof.company.dto.CompanyRegisterResponse;
 import com.proof.company.dto.CompanyResponse;
 import com.proof.company.dto.CompanyReviewRequest;
 import com.proof.company.dto.CompanyReviewResponse;
+import com.proof.company.dto.RegCertFile;
 import com.proof.company.service.CompanyService;
 import com.proof.global.common.ApiResponse;
 import com.proof.global.common.PageResponse;
@@ -53,6 +58,20 @@ public class CompanyController {
 			@RequestParam(required = false) String keyword,
 			@PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.ASC) Pageable pageable) {
 		return ApiResponse.ok(companyService.search(status, keyword, pageable));
+	}
+
+	/**
+	 * 사업자등록증 보기 (관리자) — JSON이 아니라 파일 내용을 그대로 보낸다
+	 * <p>inline: 브라우저가 내려받지 않고 바로 연다. 관리자 권한 검사는 보안 설정(/api/v1/admin/** → ADMIN)에서 한다.
+	 */
+	@GetMapping("/api/v1/admin/companies/{companyId}/reg-cert")
+	public ResponseEntity<Resource> regCert(@PathVariable Long companyId) {
+		RegCertFile file = companyService.getRegCert(companyId);
+		ContentDisposition disposition = ContentDisposition.inline().filename(file.fileName()).build();
+		return ResponseEntity.ok()
+				.contentType(file.mediaType())
+				.header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString())
+				.body(file.resource());
 	}
 
 	/**

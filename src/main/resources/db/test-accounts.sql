@@ -25,3 +25,8 @@ VALUES (3001, '테스트랩스', '999-99-99999', 'IT · 소프트웨어', 'compa
 INSERT INTO users (id, email, password_hash, name, role, company_id, company_role, created_at)
 VALUES (6002, 'pending@company.example.com', '$2a$10$97EXzCT1/awPXrprSnkMIOwBOl7.OMNJtsurX7gV/gU08M7MftPLy',
         '대기담당', 'COMPANY', 3001, 'HR', NOW(6));
+
+-- 앞의 dummy-data-3000.sql이 켠 SET autocommit = 0이 같은 연결에 남아 있으므로 직접 확정한다
+-- (없으면 이 파일의 변경이 커밋되지 않아 테스트 계정 로그인이 될 때도 있고 안 될 때도 있었다)
+COMMIT;
+SET autocommit = 1;

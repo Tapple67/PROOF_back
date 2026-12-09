@@ -8,9 +8,11 @@ import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
+import org.springframework.core.io.Resource;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,6 +24,7 @@ import com.proof.company.dto.CompanyRegisterResponse;
 import com.proof.company.dto.CompanyResponse;
 import com.proof.company.dto.CompanyReviewRequest;
 import com.proof.company.dto.CompanyReviewResponse;
+import com.proof.company.dto.RegCertFile;
 import com.proof.company.entity.ApprovalStatus;
 import com.proof.company.entity.Company;
 import com.proof.company.repository.CompanyRepository;
@@ -150,6 +153,38 @@ public class CompanyService {
 
 		// 5. 응답
 		return CompanyReviewResponse.from(company);
+	}
+
+	/**
+	 * 사업자등록증 보기 (관리자) — 저장된 파일을 꺼내 돌려준다.
+	 * <p>관리자 권한 검사는 보안 설정(/api/v1/admin/** → ADMIN)에서 한다.
+	 */
+	public RegCertFile getRegCert(Long companyId) {
+		// 1. 회사 찾기 — 없으면 404
+		Company company = companyRepository.findById(companyId)
+				.orElseThrow(() -> new ProofException(ErrorCode.NOT_FOUND));
+
+		// 2. 저장된 파일 찾기 — 키가 없거나 파일이 실제로 없으면 404 (더미 회사는 파일이 없다)
+		String key = company.getRegCertFileKey();
+		if (!StringUtils.hasText(key)) {
+			throw new ProofException(ErrorCode.NOT_FOUND);
+		}
+		Resource resource = fileStorage.read(key);
+		if (!resource.exists()) {
+			throw new ProofException(ErrorCode.NOT_FOUND);
+		}
+
+		// 3. 확장자로 파일 종류 정하기 — 가입할 때 PDF · JPG · PNG만 받았다
+		String ext = StringUtils.getFilenameExtension(key);
+		ext = ext == null ? "" : ext.toLowerCase(Locale.ROOT);
+		MediaType mediaType = switch (ext) {
+			case "pdf" -> MediaType.APPLICATION_PDF;
+			case "jpg", "jpeg" -> MediaType.IMAGE_JPEG;
+			case "png" -> MediaType.IMAGE_PNG;
+			default -> MediaType.APPLICATION_OCTET_STREAM;
+		};
+
+		return new RegCertFile(resource, mediaType, "business_reg_cert_" + companyId + "." + ext);
 	}
 
 	private static void validateRegCertFile(MultipartFile file) {

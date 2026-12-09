@@ -2,10 +2,12 @@ package com.proof.report.repository;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -41,6 +43,27 @@ public interface ReportRepository extends JpaRepository<Report, Long> {
 	@Query("select a.id as id, u.name as ownerName, p.title as title"
 			+ " from Analysis a join a.user u join a.posting p where a.id in :ids")
 	List<TargetTitle> findAnalysisTitles(@Param("ids") Collection<Long> ids);
+
+	/** 같은 사람이 같은 대상을 신고했는데 아직 처리 전(DONE이 아님)인 신고가 있는지 — 중복 신고 막기 */
+	boolean existsByReporterIdAndTargetTypeAndTargetIdAndStatusNot(Long reporterId, ReportTarget targetType,
+			Long targetId, ReportStatus status);
+
+	/** 공고가 있는지 (신고 대상 확인) */
+	@Query("select count(p) > 0 from Posting p where p.id = :id")
+	boolean existsPosting(@Param("id") Long id);
+
+	/** 분석 결과의 주인(회원 ID) — 분석이 없으면 비어 있다 (본인 분석만 신고할 수 있다) */
+	@Query("select a.user.id from Analysis a where a.id = :id")
+	Optional<Long> findAnalysisOwnerId(@Param("id") Long id);
+
+	/**
+	 * 공고를 비공개(HIDDEN)로 — 신고 처리 때만 쓴다
+	 * <p>posting 패키지 파일을 건드리지 않으려고 UPDATE 쿼리로 바로 바꾼다. 바뀐 행 수(0이면 공고 없음)를 돌려준다.
+	 * <p>clearAutomatically는 켜지 않는다 — 켜면 같은 트랜잭션에서 바꾼 Report까지 영속성 컨텍스트에서 빠져 저장되지 않는다.
+	 */
+	@Modifying
+	@Query("update Posting p set p.status = com.proof.posting.entity.PostingStatus.HIDDEN where p.id = :id")
+	int hidePosting(@Param("id") Long id);
 
 	/** 신고 대상 제목 projection — targetTitle = "ownerName · title" */
 	interface TargetTitle {
