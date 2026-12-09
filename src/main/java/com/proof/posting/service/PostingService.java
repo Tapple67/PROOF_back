@@ -1,7 +1,7 @@
 package com.proof.posting.service;
 
 import java.util.List;
-import java.util.function.Predicate;
+import java.util.Objects;
 
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
@@ -17,6 +17,7 @@ import com.proof.posting.dto.PostingCreateRequest;
 import com.proof.posting.dto.PostingDetailResponse;
 import com.proof.posting.dto.PostingUpdateRequest;
 import com.proof.posting.dto.RequirementResponse;
+import com.proof.posting.dto.WorkPostingData;
 import com.proof.posting.entity.CollectSource;
 import com.proof.posting.entity.Posting;
 import com.proof.posting.entity.PostingStatus;
@@ -167,18 +168,15 @@ public class PostingService {
 
     // 외부 공고 한 건의 판별 결과
     public enum CollectionResult {
-        NEW,
-        UPDATED,
-        DUPLICATE
-        }
+       NEW,
+       UPDATED,
+       DUPLICATE
+    }
 
-   // 고용24의 외부 공고 ID로 기존 공고를 찾고, 수집된 값과 비교한다.
-   @Transactional(readOnly = true)
-        public CollectionResult classifyWork24Posting(
-                String externalId,
-                Predicate<Posting> hasChanged) {
-
-        if (!StringUtils.hasText(externalId)) {
+    // 고용24 공고를 수집처와 외부 공고 ID로 조회해 신규·갱신·중복을 판별한다.
+    @Transactional(readOnly = true)
+        public CollectionResult classifyWork24Posting(WorkPostingData incoming) {
+        if (incoming == null || !StringUtils.hasText(incoming.getExternalId())) {
                 throw new ProofException(
                         ErrorCode.VALIDATION_FAILED,
                         ErrorCode.VALIDATION_FAILED.getMessage(),
@@ -187,9 +185,25 @@ public class PostingService {
         }
 
         return postingRepository
-                .findByCollectSourceAndExternalId(CollectSource.WORK24, externalId)
-                .map(posting -> hasChanged.test(posting)
-                        ? CollectionResult.UPDATED : CollectionResult.DUPLICATE)
+                .findByCollectSourceAndExternalId(
+                        CollectSource.WORK24, incoming.getExternalId())
+                .map(posting -> hasChanged(posting, incoming)
+                        ? CollectionResult.UPDATED
+                        : CollectionResult.DUPLICATE)
                 .orElse(CollectionResult.NEW);
-        }
+    }
+
+    // DB에 저장된 공고와 이번에 수집한 공고의 필드를 비교한다.
+    private boolean hasChanged(Posting posting, WorkPostingData incoming) {
+    return !Objects.equals(posting.getOrgName(), incoming.getOrgName())
+            || !Objects.equals(posting.getTitle(), incoming.getTitle())
+            || !Objects.equals(posting.getJobCategory(), incoming.getJobCategory())
+            || !Objects.equals(posting.getCareerLevel(), incoming.getCareerLevel())
+            || !Objects.equals(posting.getEmploymentType(), incoming.getEmploymentType())
+            || !Objects.equals(posting.getLocation(), incoming.getLocation())
+            || !Objects.equals(posting.getKeywords(), incoming.getKeywords())
+            || !Objects.equals(posting.getDescription(), incoming.getDescription())
+            || !Objects.equals(posting.getCloseAt(), incoming.getCloseAt())
+            || !Objects.equals(posting.getSourceUrl(), incoming.getSourceUrl());
+    }
 }
