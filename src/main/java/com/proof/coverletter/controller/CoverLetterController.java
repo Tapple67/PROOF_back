@@ -48,8 +48,8 @@ public class CoverLetterController {
     @GetMapping("/{documentId}")
     public ApiResponse<Detail> detail(
             @AuthenticationPrincipal LoginUser user,
-            @PathVariable Long documentId,
-            @RequestParam(required = false) Long versionId) {
+            @PathVariable("documentId") Long documentId,
+            @RequestParam(name = "versionId", required = false) Long versionId) {
         return ApiResponse.ok(service.detail(user.userId(), documentId, versionId));
     }
 
@@ -57,18 +57,18 @@ public class CoverLetterController {
     @ResponseStatus(HttpStatus.CREATED)
     public ApiResponse<Detail> revise(
             @AuthenticationPrincipal LoginUser user,
-            @PathVariable Long documentId,
+            @PathVariable("documentId") Long documentId,
             @Valid @RequestBody RevisionRequest request) {
         return ApiResponse.ok(service.revise(user.userId(), documentId, request));
     }
 
-    // 선택한 작성본을 다른 공고의 새 자소서로 복사한다.
+    // 선택한 작성본을 다른 공고용 새 자소서로 복사한다.
     @PostMapping("/{documentId}/versions/{versionId}/copy")
     @ResponseStatus(HttpStatus.CREATED)
     public ApiResponse<Detail> copy(
             @AuthenticationPrincipal LoginUser user,
-            @PathVariable Long documentId,
-            @PathVariable Long versionId,
+            @PathVariable("documentId") Long documentId,
+            @PathVariable("versionId") Long versionId,
             @Valid @RequestBody CopyRequest request) {
         return ApiResponse.ok(service.copy(user.userId(), documentId, versionId, request));
     }
