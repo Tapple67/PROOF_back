@@ -66,7 +66,7 @@
 | 언어 | Java 17 |
 | 프레임워크 | Spring Boot 4.2.0 (Web MVC, Data JPA, Security, Validation) |
 | 인증 | JWT (jjwt 0.12.6), 개인·기업·관리자 역할 기반 접근 제어 |
-| DB | MySQL 8.0+ (InnoDB, utf8mb4) |
+| DB | PostgreSQL 16+ (pgvector 0.8+) |
 | 연동 | Python FastAPI (요건 추출, RAG 근거 검색, 판정, 첨삭) |
 | 비동기 처리 | 작업 큐 + 멀티스레드, 진행 상태는 SSE로 전달 |
 | 기타 | Lombok, Gradle |
@@ -123,7 +123,7 @@
 
 ## 실행 방법
 
-1. MySQL 8.0 이상을 켠다.
+1. PostgreSQL 16 이상(pgvector 확장 포함)을 켜고 `proof` DB를 만든다. (`CREATE DATABASE proof;`)
 2. `src/main/resources/application-local.properties.example` 을 같은 폴더에 `application-local.properties` 로 복사하고 DB 비밀번호와 JWT 키를 넣는다.
    ```bash
    # JWT 키 만들기
@@ -133,11 +133,9 @@
    ```bash
    ./gradlew bootRun        # Windows: gradlew.bat bootRun
    ```
-4. 첫 실행 때 `proof` DB, 테이블, 더미 데이터가 자동으로 만들어진다.
-   이후 데이터를 남기려면 `application-local.properties` 에서 `spring.sql.init.mode=never` 주석을 푼다.
-
-> 주의: `spring.sql.init.mode=never` 상태로 빈 DB에서 처음 실행하면 테이블이 없어서
-> `Schema validation: missing table` 오류가 납니다. 처음 한 번은 주석 처리한 채로 실행하세요.
+4. 처음 한 번은 `application-local.properties` 에서 `spring.sql.init.mode=always` 주석을 풀고 실행한다.
+   테이블(`db/pgSchema.sql`), 더미 데이터(3000세트), 역할별 테스트 계정(`db/test-accounts.sql`)이 만들어진다.
+   이후에는 다시 주석 처리한다 (기본값 `never` — 켤 때마다 데이터를 지우지 않음).
 
 <br>
 

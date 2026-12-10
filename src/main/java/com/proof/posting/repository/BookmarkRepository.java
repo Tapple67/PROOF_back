@@ -17,7 +17,7 @@ public interface BookmarkRepository extends JpaRepository<Bookmark, Long> {
     @Query(value = """
             INSERT INTO bookmarks (user_id, posting_id)
             VALUES (:userId, :postingId)
-            ON DUPLICATE KEY UPDATE id = id
+            ON CONFLICT (user_id, posting_id) DO NOTHING
             """, nativeQuery = true)
     void saveBookmark(
             @Param("userId") Long userId,

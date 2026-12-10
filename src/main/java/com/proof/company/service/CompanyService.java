@@ -232,7 +232,8 @@ public class CompanyService {
 		}
 	}
 
+	/** 부분 일치용 like 패턴 "%키워드%" (없으면 null — 조건 없음) */
 	private static String normalize(String keyword) {
-		return StringUtils.hasText(keyword) ? keyword.trim() : null;
+		return StringUtils.hasText(keyword) ? "%" + keyword.trim() + "%" : null;
 	}
 }
