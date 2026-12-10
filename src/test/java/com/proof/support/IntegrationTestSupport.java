@@ -16,7 +16,7 @@ import jakarta.persistence.EntityManagerFactory;
 
 /**
  * DB 통합 테스트 공통 설정 — 모든 테스트가 같은 Spring 컨텍스트를 같이 쓴다 (schema.sql · 더미 3000세트를 한 번만 적재).
- * <p>DB는 환경 변수 DB_URL · DB_USERNAME · DB_PASSWORD로 지정 (예: 임시 MySQL 127.0.0.1:3399).
+ * <p>DB는 환경 변수 DB_URL · DB_USERNAME · DB_PASSWORD로 지정 (예: 임시 PostgreSQL jdbc:postgresql://127.0.0.1:5433/proof).
  * 각 테스트는 @Transactional이라 끝나면 저장한 데이터가 롤백된다.
  */
 @SpringBootTest(properties = {"spring.jpa.properties.hibernate.generate_statistics=true",
