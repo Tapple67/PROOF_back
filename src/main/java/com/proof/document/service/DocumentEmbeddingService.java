@@ -42,6 +42,7 @@ public class DocumentEmbeddingService {
 
         // Python 서버 연결은 5초, 처리 응답은 최대 120초 기다린다.
         HttpClient httpClient = HttpClient.newBuilder()
+                .version(HttpClient.Version.HTTP_1_1)
                 .connectTimeout(Duration.ofSeconds(5))
                 .build();
         JdkClientHttpRequestFactory requestFactory =
