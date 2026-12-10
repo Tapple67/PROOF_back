@@ -1,3 +1,4 @@
+-- Active: 1796357264970@@127.0.0.1@5432@proof
 -- [사본] 원본: PROOF_back/src/main/resources/db/pgSchema.sql
 -- 백엔드 파일이 원본 원본이 바뀌면 이 파일도 같이 갱신
 
@@ -13,7 +14,7 @@
 --   - 컬럼·테이블 설명은 COMMENT ON 문으로 파일 끝에 모음
 --   - CREATE DATABASE / USE 없음: 접속한 DB에 바로 생성
 -- =====================================================================
-
+CREATE DATABASE proof;
 CREATE EXTENSION IF NOT EXISTS vector;
 
 DROP TABLE IF EXISTS push_tokens CASCADE;

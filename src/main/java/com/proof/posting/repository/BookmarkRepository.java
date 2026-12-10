@@ -12,31 +12,29 @@ import com.proof.posting.entity.Posting;
 
 // table: bookmarks
 public interface BookmarkRepository extends JpaRepository<Bookmark, Long> {
-    // 회원과 공고 조합을 저장하고 있으면 기존 행을 유지
+    // 같은 회원이 이미 저장한 관심 공고는 기존 행을 유지
     @Modifying
     @Query(value = """
             INSERT INTO bookmarks (user_id, posting_id)
             VALUES (:userId, :postingId)
-            ON DUPLICATE KEY UPDATE id = id
+            ON CONFLICT (user_id, posting_id) DO NOTHING
             """, nativeQuery = true)
-    void saveBookmark(
-            @Param("userId") Long userId,
-            @Param("postingId") Long postingId);
-    // 해당 회원이 북마크한 공고를 조회한다.
+    void saveBookmark(@Param("userId") Long userId, @Param("postingId") Long postingId);
+
+    // 로그인 회원의 관심 공고 목록을 조회
     @Query("""
             select b.posting
             from Bookmark b
             where b.user.id = :userId
             """)
     List<Posting> findPostingsByUserId(@Param("userId") Long userId);
-    // 로그인한 회원이 해당 공고에 저장한 북마크 한 건만 삭제
+
+    // 해당 회원이 저장한 관심 공고 한 건을 해제한다.
     @Modifying
     @Query("""
             delete from Bookmark b
             where b.user.id = :userId
-            and b.posting.id = :postingId
+              and b.posting.id = :postingId
             """)
-    void deleteBookmark(
-            @Param("userId") Long userId,
-            @Param("postingId") Long postingId);
+    void deleteBookmark(@Param("userId") Long userId, @Param("postingId") Long postingId);
 }

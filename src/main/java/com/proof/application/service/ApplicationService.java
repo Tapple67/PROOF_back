@@ -1,11 +1,11 @@
 package com.proof.application.service;
 
-import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -38,7 +38,7 @@ public class ApplicationService {
     private final PostingRepository postingRepository;
     private final RequirementResultRepository requirementResultRepository;
 
-    // 지원자가 선택한 분석 ID로 지원서를 제출
+    // 본인의 해당 공고 분석으로 지원서를 제출하고 생성된 지원서 ID를 반환
     @Transactional
     public Long submit(LoginUser me, Long postingId, ApplicationSubmitRequest request) {
         if (me == null) {
@@ -48,13 +48,21 @@ public class ApplicationService {
                     List.of());
         }
 
-        int inserted;
         try {
-            inserted = applicationRepository.insertSubmission(
-                    postingId, me.userId(), request.getAnalysisId());
+            return applicationRepository
+                    .insertSubmission(postingId, me.userId(), request.getAnalysisId())
+                    .orElseThrow(() -> new ProofException(
+                            ErrorCode.VALIDATION_FAILED,
+                            ErrorCode.VALIDATION_FAILED.getMessage(),
+                            List.of(new ApiResponse.FieldErrorDetail(
+                                    "analysisId",
+                                    "본인이 해당 공고에 대해 수행한 분석을 선택해 주세요."))));
         } catch (DataIntegrityViolationException ex) {
-            if (ex.getMostSpecificCause() instanceof SQLException sql
-                    && sql.getErrorCode() == 1062) {
+            // 같은 공고에 같은 회원이 다시 제출한 경우에만 중복 지원으로 처리
+            if (ex.getCause() instanceof ConstraintViolationException violation
+                    && "23505".equals(violation.getSQLState())
+                    && "uk_applications_posting_id_user_id"
+                            .equals(violation.getConstraintName())) {
                 throw new ProofException(
                         ErrorCode.CONFLICT,
                         "이미 지원한 공고입니다.",
@@ -62,21 +70,13 @@ public class ApplicationService {
             }
             throw ex;
         }
-
-        if (inserted == 0) {
-            throw new ProofException(
-                    ErrorCode.VALIDATION_FAILED,
-                    ErrorCode.VALIDATION_FAILED.getMessage(),
-                    List.of(new ApiResponse.FieldErrorDetail(
-                            "analysisId", "본인이 해당 공고에 대해 수행한 분석을 선택해 주세요.")));
-        }
-        return applicationRepository.findLastInsertedId();
     }
 
-    // 자사 공고인지 확인한 뒤 해당 공고의 지원서 목록을 반환
+    // 자사 공고인지 확인한 뒤 해당 공고의 지원서 목록을 조회
     @Transactional(readOnly = true)
     public List<ApplicationDetailResponse> list(LoginUser me, Long postingId) {
         Long companyId = requireCompanyId(me);
+
         Posting posting = postingRepository.findById(postingId)
                 .orElseThrow(() -> new ProofException(
                         ErrorCode.NOT_FOUND,
@@ -90,6 +90,7 @@ public class ApplicationService {
                     ErrorCode.FORBIDDEN.getMessage(),
                     List.of());
         }
+
         return applicationRepository
                 .findAllByPosting_IdAndPosting_Company_Id(postingId, companyId)
                 .stream()
@@ -97,10 +98,11 @@ public class ApplicationService {
                 .toList();
     }
 
-    // 자사 지원서의 상세 정보와 제출 당시 분석의 요건별 근거를 반환
+    // 자사 지원서와 제출 당시 분석에 연결된 요건별 판정·근거를 조회
     @Transactional(readOnly = true)
     public ApplicationDetailResponse detail(LoginUser me, Long applicationId) {
         Long companyId = requireCompanyId(me);
+
         Application application = applicationRepository
                 .findByIdAndPosting_Company_Id(applicationId, companyId)
                 .orElseThrow(() -> new ProofException(
@@ -111,7 +113,6 @@ public class ApplicationService {
         Long analysisId = application.getAnalysis().getId();
         var rows = requirementResultRepository.findReviewRowsByAnalysisId(analysisId);
 
-        // 판정 ID를 기준으로 묶어 한 요건에 속한 근거들을 함께 담는다.
         Map<Long, RequirementReview> results = new LinkedHashMap<>();
         for (var row : rows) {
             RequirementReview result = results.computeIfAbsent(
@@ -129,12 +130,30 @@ public class ApplicationService {
                         row.getEvidenceQuote()));
             }
         }
+
         ApplicationDetailResponse response = ApplicationDetailResponse.from(application);
         response.setRequirementResults(List.copyOf(results.values()));
         return response;
     }
 
-    // 로그인 회원의 현재 소속 기업과 토큰의 기업 담당자 정보를 확인
+    // 기업 담당자가 자사 공고에 접수된 지원서의 검토 상태를 변경
+    @Transactional
+    public void updateStatus(
+            LoginUser me, Long applicationId, ApplicationStatusUpdateRequest request) {
+        Long companyId = requireCompanyId(me);
+
+        int updated = applicationRepository.updateReviewStatus(
+                applicationId, companyId, request.getStatus().name());
+
+        if (updated == 0) {
+            throw new ProofException(
+                    ErrorCode.NOT_FOUND,
+                    ErrorCode.NOT_FOUND.getMessage(),
+                    List.of());
+        }
+    }
+
+    // 토큰의 기업 담당자 정보와 DB에 등록된 현재 소속 기업을 대조
     private Long requireCompanyId(LoginUser me) {
         if (me == null) {
             throw new ProofException(
@@ -157,26 +176,5 @@ public class ApplicationService {
                     List.of());
         }
         return company.getId();
-    }
-
-    @Transactional
-    public void updateStatus(
-        LoginUser me, Long applicationId, ApplicationStatusUpdateRequest request) {
-
-    Long companyId = requireCompanyId(me);
-
-    int updated = applicationRepository.updateReviewStatus(
-            applicationId,
-            companyId,
-            request.getStatus().name());
-
-        // 같은 상태를 다시 요청하면 변경 건수가 0일 수 있어 자사 지원서의 존재를 확인
-        if (updated == 0 && applicationRepository
-                .findByIdAndPosting_Company_Id(applicationId, companyId).isEmpty()) {
-            throw new ProofException(
-                    ErrorCode.NOT_FOUND,
-                    ErrorCode.NOT_FOUND.getMessage(),
-                    List.of());
-        }
     }
 }
