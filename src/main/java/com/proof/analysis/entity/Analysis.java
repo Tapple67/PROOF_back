@@ -52,7 +52,7 @@ public class Analysis {
 
 	/** 이번 공고와 비교한 자료 버전 id 목록 (예: [12, 15, 21]). 분석 당시 버전을 고정 (P03 '이번 공고와 비교할 자료') */
 	@JdbcTypeCode(SqlTypes.JSON)
-	@Column(name = "version_ids", nullable = false, columnDefinition = "json")
+	@Column(name = "version_ids", nullable = false, columnDefinition = "jsonb")
 	private List<Long> versionIds = new ArrayList<>();
 
 	/** 작업 상태 */
