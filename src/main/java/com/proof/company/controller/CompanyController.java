@@ -54,8 +54,8 @@ public class CompanyController {
 	 */
 	@GetMapping("/api/v1/admin/companies")
 	public ApiResponse<PageResponse<CompanyResponse>> list(
-			@RequestParam(defaultValue = "PENDING") String status,
-			@RequestParam(required = false) String keyword,
+			@RequestParam(name = "status",defaultValue = "PENDING") String status,
+			@RequestParam(name = "keyword",required = false) String keyword,
 			@PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.ASC) Pageable pageable) {
 		return ApiResponse.ok(companyService.search(status, keyword, pageable));
 	}
@@ -80,7 +80,7 @@ public class CompanyController {
 	 */
 	@PatchMapping("/api/v1/admin/companies/{companyId}/approval")
 	public ApiResponse<CompanyReviewResponse> review(
-			@PathVariable Long companyId,
+			@PathVariable("companyId") Long companyId,
 			@Valid @RequestBody CompanyReviewRequest request) {
 		return ApiResponse.ok(companyService.review(companyId, request));
 	}
