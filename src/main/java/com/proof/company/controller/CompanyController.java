@@ -80,7 +80,7 @@ public class CompanyController {
 	 */
 	@PatchMapping("/api/v1/admin/companies/{companyId}/approval")
 	public ApiResponse<CompanyReviewResponse> review(
-			@PathVariable Long companyId,
+			@PathVariable("companyId") Long companyId,
 			@Valid @RequestBody CompanyReviewRequest request) {
 		return ApiResponse.ok(companyService.review(companyId, request));
 	}
