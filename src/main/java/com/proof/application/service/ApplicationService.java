@@ -54,7 +54,7 @@ public class ApplicationService {
                     postingId, me.userId(), request.getAnalysisId());
         } catch (DataIntegrityViolationException ex) {
             if (ex.getMostSpecificCause() instanceof SQLException sql
-                    && "23505".equals(sql.getSQLState())) { // PostgreSQL UNIQUE 위반 (MySQL은 오류 번호 1062였음)
+                    && sql.getErrorCode() == 1062) {
                 throw new ProofException(
                         ErrorCode.CONFLICT,
                         "이미 지원한 공고입니다.",

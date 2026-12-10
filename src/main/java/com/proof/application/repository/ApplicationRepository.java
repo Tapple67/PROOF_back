@@ -27,8 +27,7 @@ public interface ApplicationRepository extends JpaRepository<Application, Long> 
             @Param("userId") Long userId,
             @Param("analysisId") Long analysisId);
 
-    // 같은 연결에서 방금 INSERT로 만든 ID (PostgreSQL lastval — MySQL LAST_INSERT_ID와 같은 역할)
-    @Query(value = "SELECT lastval()", nativeQuery = true)
+    @Query(value = "SELECT LAST_INSERT_ID()", nativeQuery = true)
     Long findLastInsertedId();
 
     // 해당 기업이 게시한 공고의 지원서 목록을 조회
@@ -40,10 +39,9 @@ public interface ApplicationRepository extends JpaRepository<Application, Long> 
     @Modifying
     @Query(value = """
         UPDATE applications a
-        SET status = :status
-        FROM postings p
-        WHERE p.id = a.posting_id
-        AND a.id = :applicationId
+        JOIN postings p ON p.id = a.posting_id
+        SET a.status = :status
+        WHERE a.id = :applicationId
         AND p.company_id = :companyId
         """, nativeQuery = true)
 

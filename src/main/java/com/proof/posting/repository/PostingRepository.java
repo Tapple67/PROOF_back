@@ -52,8 +52,8 @@ public interface PostingRepository extends JpaRepository<Posting, Long> {
             @Param("request") PostingCreateRequest request,
             @Param("status") String status);
 
-    // 같은 연결에서 방금 생성한 공고 ID를 조회 (PostgreSQL lastval — MySQL LAST_INSERT_ID와 같은 역할)
-    @Query(value = "SELECT lastval()", nativeQuery = true)
+    // MySQL 연결에서 생성한 공고 ID를 조회
+    @Query(value = "SELECT LAST_INSERT_ID()", nativeQuery = true)
     Long findLastInsertedId();
 
     // 공개 목록 및 상세 조회에 사용한다.
@@ -72,7 +72,7 @@ public interface PostingRepository extends JpaRepository<Posting, Long> {
     @Query(value = """
             UPDATE postings
             SET current_version = CASE
-                    WHEN description <> :#{#request.description}
+                    WHEN BINARY description <> BINARY :#{#request.description}
                     THEN current_version + 1
                     ELSE current_version
                 END,
