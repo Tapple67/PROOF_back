@@ -24,6 +24,9 @@ public enum ErrorCode {
 	// 로그인
 	INVALID_CREDENTIALS(HttpStatus.UNAUTHORIZED, "이메일 또는 비밀번호가 올바르지 않습니다."),
 
+	// 토큰 재발급
+	REFRESH_EXPIRED(HttpStatus.UNAUTHORIZED, "로그인이 만료되었습니다. 다시 로그인해 주세요."),
+
 	// 기업 회원가입
 	BUSINESS_REG_NO_DUPLICATED(HttpStatus.CONFLICT, "이미 등록된 사업자등록번호입니다."),
 	INVALID_FILE_TYPE(HttpStatus.BAD_REQUEST, "사업자등록증은 PDF · JPG · PNG 파일만 올릴 수 있습니다."),
@@ -31,7 +34,17 @@ public enum ErrorCode {
 
 	// 기업 승인·반려
 	REVIEW_NOTE_REQUIRED(HttpStatus.BAD_REQUEST, "반려할 때는 사유를 입력해야 합니다."),
-	ALREADY_REVIEWED(HttpStatus.CONFLICT, "이미 승인 또는 반려된 신청입니다.");
+	ALREADY_REVIEWED(HttpStatus.CONFLICT, "이미 승인 또는 반려된 신청입니다."),
+
+	// 승인 전 기업 차단
+	COMPANY_NOT_APPROVED(HttpStatus.FORBIDDEN, "기업 승인 후 이용할 수 있습니다."),
+
+	// 신고
+	TARGET_NOT_FOUND(HttpStatus.NOT_FOUND, "신고할 대상을 찾을 수 없습니다."),
+	DUPLICATE_REPORT(HttpStatus.CONFLICT, "이미 접수된 신고가 처리 중입니다."),
+	HANDLE_NOTE_REQUIRED(HttpStatus.BAD_REQUEST, "처리 완료할 때는 처리 내용을 입력해야 합니다."),
+	INVALID_HIDE_TARGET(HttpStatus.BAD_REQUEST, "공고 신고만 공고를 비공개로 돌릴 수 있습니다."),
+	ALREADY_HANDLED(HttpStatus.CONFLICT, "이미 처리 완료된 신고입니다.");
 
 	private final HttpStatus status;
 	private final String message;

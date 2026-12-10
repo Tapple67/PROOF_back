@@ -47,27 +47,29 @@ public class DocumentController {
     @ResponseStatus(HttpStatus.CREATED)
     public ApiResponse<DocumentDetailResponse> addPdfVersion(
             @AuthenticationPrincipal LoginUser me,
-            @PathVariable Long documentId,
+            @PathVariable("documentId") Long documentId,
             @Valid @ModelAttribute DocumentVersionCreateRequest request) {
         return ApiResponse.ok(service.addPdfVersion(me.userId(), documentId, request));
     }
 
     @GetMapping
-    public ApiResponse<List<DocumentListResponse>> list(@AuthenticationPrincipal LoginUser me) {
+    public ApiResponse<List<DocumentListResponse>> list(
+            @AuthenticationPrincipal LoginUser me) {
         return ApiResponse.ok(service.list(me.userId()));
     }
 
     @GetMapping("/{id}")
     public ApiResponse<DocumentDetailResponse> detail(
-            @AuthenticationPrincipal LoginUser me, @PathVariable Long id) {
+            @AuthenticationPrincipal LoginUser me,
+            @PathVariable("id") Long id) {
         return ApiResponse.ok(service.detail(me.userId(), id));
     }
 
     @GetMapping("/{id}/versions/{versionId}/original")
     public ResponseEntity<Resource> original(
             @AuthenticationPrincipal LoginUser me,
-            @PathVariable Long id,
-            @PathVariable Long versionId) {
+            @PathVariable("id") Long id,
+            @PathVariable("versionId") Long versionId) {
         DocumentService.OriginalFile file = service.original(me.userId(), id, versionId);
         MediaType contentType = file.docType() == DocType.GITHUB
                 ? new MediaType("text", "plain", StandardCharsets.UTF_8)
@@ -87,14 +89,16 @@ public class DocumentController {
     @PatchMapping("/{id}")
     public ApiResponse<DocumentDetailResponse> rename(
             @AuthenticationPrincipal LoginUser me,
-            @PathVariable Long id,
+            @PathVariable("id") Long id,
             @Valid @RequestBody DocumentUpdateRequest request) {
         return ApiResponse.ok(service.rename(me.userId(), id, request));
     }
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void delete(@AuthenticationPrincipal LoginUser me, @PathVariable Long id) {
+    public void delete(
+            @AuthenticationPrincipal LoginUser me,
+            @PathVariable("id") Long id) {
         service.delete(me.userId(), id);
     }
 }

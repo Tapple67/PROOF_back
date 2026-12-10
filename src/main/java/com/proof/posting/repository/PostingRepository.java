@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.proof.company.entity.Company;
 import com.proof.posting.dto.PostingCreateRequest;
 import com.proof.posting.dto.PostingUpdateRequest;
+import com.proof.posting.entity.CollectSource;
 import com.proof.posting.entity.Posting;
 import com.proof.posting.entity.PostingStatus;
 
@@ -20,58 +21,54 @@ import jakarta.persistence.LockModeType;
 
 // table: postings
 public interface PostingRepository extends JpaRepository<Posting, Long> {
-    // 공고 저장과 생성된 ID 조회를 같은 트랜잭션에서 처리
+    // 로그인한 담당자의 소속 기업으로 공고를 등록하고 생성된 ID를 반환
     @Transactional
     default Long insertManual(Company company, PostingCreateRequest request) {
-        insertPosting(
+        return insertPosting(
                 company.getId(),
                 company.getName(),
                 request,
                 request.getStatus().name());
-
-        return findLastInsertedId();
     }
 
     // 등록 경로, 공고 버전, 생성 시각은 DB 기본값을 사용
-    @Modifying
     @Query(value = """
-            INSERT INTO postings (
-                company_id, org_name, title, job_category, career_level,
-                close_at, keywords, description, status
-            ) VALUES (
-                :companyId, :orgName, :#{#request.title},
-                :#{#request.jobCategory}, :#{#request.careerLevel},
-                :#{#request.closeAt}, :#{#request.keywords},
-                :#{#request.description}, :status
+            WITH inserted AS (
+                INSERT INTO postings (
+                    company_id, org_name, title, job_category, career_level,
+                    close_at, keywords, description, status
+                ) VALUES (
+                    :companyId, :orgName, :#{#request.title},
+                    :#{#request.jobCategory}, :#{#request.careerLevel},
+                    :#{#request.closeAt}, :#{#request.keywords},
+                    :#{#request.description}, :status
+                )
+                RETURNING id
             )
+            SELECT id FROM inserted
             """, nativeQuery = true)
-    void insertPosting(
+    Long insertPosting(
             @Param("companyId") Long companyId,
             @Param("orgName") String orgName,
             @Param("request") PostingCreateRequest request,
             @Param("status") String status);
 
-    // 현재 MySQL 연결에서 생성한 공고 ID를 조회
-    @Query(value = "SELECT LAST_INSERT_ID()", nativeQuery = true)
-    Long findLastInsertedId();
-
-    // 공개 목록 및 상세 조회에 사용한다.
+    // 게시 상태에 따라 공고 목록과 상세를 조회
     List<Posting> findAllByStatus(PostingStatus status);
 
     Optional<Posting> findByIdAndStatus(Long id, PostingStatus status);
 
-    // 수정 대상 공고를 조회하고 트랜잭션이 끝날 때까지 해당 행을 잠근다.
+    // 수정·삭제할 공고를 조회하고 트랜잭션이 끝날 때까지 해당 행을 잠굼
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select p from Posting p where p.id = :postingId")
     Optional<Posting> findForUpdate(@Param("postingId") Long postingId);
 
-    // 자사 공고의 화면 입력값을 수정
-    // 본문을 덮어쓰기 전에 기존 본문과 비교하여 변경된 경우에만 버전을 올린다.
+    // 자사 공고를 수정, 기존 본문과 요청 본문이 다를 때만 버전을 올림
     @Modifying
     @Query(value = """
             UPDATE postings
             SET current_version = CASE
-                    WHEN BINARY description <> BINARY :#{#request.description}
+                    WHEN description IS DISTINCT FROM :#{#request.description}
                     THEN current_version + 1
                     ELSE current_version
                 END,
@@ -90,4 +87,7 @@ public interface PostingRepository extends JpaRepository<Posting, Long> {
             @Param("companyId") Long companyId,
             @Param("request") PostingUpdateRequest request,
             @Param("status") String status);
+
+    // 수집처와 외부 공고 ID로 기존 공고를 조회
+    Optional<Posting> findByCollectSourceAndExternalId(CollectSource collectSource, String externalId);
 }

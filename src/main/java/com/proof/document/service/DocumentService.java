@@ -6,6 +6,7 @@ import com.proof.document.entity.Document;
 import com.proof.document.entity.DocumentVersion;
 import com.proof.document.repository.DocumentRepository;
 import com.proof.document.repository.DocumentVersionRepository;
+import com.proof.document.service.DocumentEmbeddingService.PdfVersionSaved;
 import com.proof.global.common.ErrorCode;
 import com.proof.global.common.ProofException;
 import com.proof.global.file.FileStorage;
@@ -21,6 +22,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.io.Resource;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
@@ -43,7 +45,9 @@ public class DocumentService {
     private final UserRepository users;
     private final FileStorage storage;
     private final GithubReadmeClient github;
+    private final ApplicationEventPublisher events;
 
+    // 이력서 또는 포트폴리오 PDF를 새 자료의 첫 버전으로 등록한다.
     @Transactional
     public DocumentDetailResponse createPdf(Long userId, DocumentCreateRequest request) {
         if (request.docType() != DocType.RESUME && request.docType() != DocType.PORTFOLIO) {
@@ -59,9 +63,14 @@ public class DocumentService {
         removeOnRollback(key);
 
         DocumentVersion version = versions.save(DocumentVersion.createPdf(document, 1, name, key));
+
+        // 이벤트를 받은 서비스는 이 트랜잭션이 커밋된 뒤 Python을 호출한다.
+        events.publishEvent(new PdfVersionSaved(version.getId(), key));
+
         return DocumentDetailResponse.from(document, List.of(version));
     }
 
+    // GitHub README 원문을 파일로 저장하고 첫 번째 자료 버전을 만든다.
     @Transactional
     public DocumentDetailResponse createGithub(Long userId, DocumentGithubCreateRequest request) {
         User user = owner(userId);
@@ -77,6 +86,7 @@ public class DocumentService {
         return DocumentDetailResponse.from(document, List.of(version));
     }
 
+    // 기존 PDF 자료에 새 버전을 추가하고 해당 버전의 임베딩을 요청한다.
     @Transactional
     public DocumentDetailResponse addPdfVersion(
             Long userId, Long documentId, DocumentVersionCreateRequest request) {
@@ -84,6 +94,7 @@ public class DocumentService {
         MultipartFile file = request.file();
         String fileName = validatePdf(file);
 
+        // 같은 자료에 버전 추가 요청이 동시에 들어와도 순서대로 처리한다.
         Document document = documents.findOwnedDocumentForUpdate(documentId, userId)
                 .orElseThrow(() -> new ProofException(ErrorCode.NOT_FOUND));
 
@@ -104,6 +115,9 @@ public class DocumentService {
         DocumentVersion version = versions.save(
                 DocumentVersion.createPdf(document, nextVersionNo, fileName, key));
 
+        // 청크가 이번에 생성된 문서 버전에 연결되도록 그 버전의 DB ID를 전달한다.
+        events.publishEvent(new PdfVersionSaved(version.getId(), key));
+
         List<DocumentVersion> updatedVersions = new ArrayList<>();
         updatedVersions.add(version);
         updatedVersions.addAll(existingVersions);
@@ -111,6 +125,7 @@ public class DocumentService {
         return DocumentDetailResponse.from(document, updatedVersions);
     }
 
+    // 내 자료 목록에 각 자료의 최신 버전 정보를 붙여 반환한다.
     public List<DocumentListResponse> list(Long userId) {
         Map<Long, DocumentVersion> latest = versions.findLatestByUserId(userId).stream()
                 .collect(Collectors.toMap(v -> v.getDocument().getId(), v -> v));
@@ -120,12 +135,14 @@ public class DocumentService {
                 .toList();
     }
 
+    // 로그인한 사용자의 자료 상세 정보와 전체 버전 목록을 조회한다.
     public DocumentDetailResponse detail(Long userId, Long id) {
         return DocumentDetailResponse.from(
                 ownedDocument(userId, id),
                 versions.findAllByDocument_IdOrderByVersionNoDesc(id));
     }
 
+    // 사용자와 자료가 모두 일치하는 버전의 원본 파일을 읽는다.
     public OriginalFile original(Long userId, Long id, Long versionId) {
         DocumentVersion version = versions.findByIdAndDocument_IdAndDocument_User_Id(versionId, id, userId)
                 .orElseThrow(() -> new ProofException(ErrorCode.NOT_FOUND));
@@ -142,6 +159,7 @@ public class DocumentService {
         return new OriginalFile(version.getFileName(), version.getDocument().getDocType(), resource);
     }
 
+    // 자료의 제목을 수정하고 기존 버전 목록과 함께 반환한다.
     @Transactional
     public DocumentDetailResponse rename(Long userId, Long id, DocumentUpdateRequest request) {
         Document document = ownedDocument(userId, id);
@@ -151,6 +169,7 @@ public class DocumentService {
                 document, versions.findAllByDocument_IdOrderByVersionNoDesc(id));
     }
 
+    // 분석 참조 여부를 확인한 뒤 자료와 버전을 삭제한다.
     @Transactional
     public void delete(Long userId, Long id) {
         Document document = ownedDocument(userId, id);
@@ -167,6 +186,7 @@ public class DocumentService {
                 .toList();
 
         try {
+            // 문서 버전이 자료를 참조하므로 버전부터 삭제한다.
             versions.deleteAll(existingVersions);
             versions.flush();
             documents.delete(document);
@@ -175,6 +195,7 @@ public class DocumentService {
             throw new ProofException(ErrorCode.CONFLICT, "다른 데이터에서 참조 중인 자료는 삭제할 수 없습니다.");
         }
 
+        // DB 삭제가 확정된 뒤 원본 파일을 지운다.
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
@@ -188,11 +209,13 @@ public class DocumentService {
                 .orElseThrow(() -> new ProofException(ErrorCode.UNAUTHORIZED));
     }
 
+    // 로그인한 사용자 소유의 자료만 조회한다.
     private Document ownedDocument(Long userId, Long id) {
         return documents.findByIdAndUser_Id(id, userId)
                 .orElseThrow(() -> new ProofException(ErrorCode.NOT_FOUND));
     }
 
+    // 등록이 롤백되면 파일 저장소에 남은 원본을 지운다.
     private void removeOnRollback(String key) {
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
@@ -204,6 +227,7 @@ public class DocumentService {
         });
     }
 
+    // 파일명과 실제 파일 앞부분의 PDF 헤더를 함께 검사한다.
     private static String validatePdf(MultipartFile file) {
         String name = file.getOriginalFilename();
 
