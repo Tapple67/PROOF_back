@@ -12,41 +12,41 @@ import com.proof.application.entity.Application;
 
 // table: applications
 public interface ApplicationRepository extends JpaRepository<Application, Long> {
-    // 지원자와 대상 공고가 일치하는 분석 ID를 제출 기록에 고정
-    @Modifying
+    // 지원자와 공고가 일치하는 분석을 제출 기록에 고정하고 지원서 ID를 반환
     @Query(value = """
-            INSERT INTO applications (posting_id, user_id, analysis_id)
-            SELECT a.posting_id, a.user_id, a.id
-            FROM analyses a
-            WHERE a.id = :analysisId
-              AND a.user_id = :userId
-              AND a.posting_id = :postingId
+            WITH inserted AS (
+                INSERT INTO applications (posting_id, user_id, analysis_id)
+                SELECT a.posting_id, a.user_id, a.id
+                FROM analyses a
+                WHERE a.id = :analysisId
+                  AND a.user_id = :userId
+                  AND a.posting_id = :postingId
+                RETURNING id
+            )
+            SELECT id FROM inserted
             """, nativeQuery = true)
-    int insertSubmission(
+    Optional<Long> insertSubmission(
             @Param("postingId") Long postingId,
             @Param("userId") Long userId,
             @Param("analysisId") Long analysisId);
 
-    @Query(value = "SELECT LAST_INSERT_ID()", nativeQuery = true)
-    Long findLastInsertedId();
-
-    // 해당 기업이 게시한 공고의 지원서 목록을 조회
+    // 자사 공고에 접수된 지원서 목록과 상세를 조회
     List<Application> findAllByPosting_IdAndPosting_Company_Id(Long postingId, Long companyId);
-    // 기업의 공고에 제출된 지원서만 상세 조회
+
     Optional<Application> findByIdAndPosting_Company_Id(Long applicationId, Long companyId);
 
-    // 지원서가 담당자의 소속 기업 공고에 접수된 경우에만 상태를 변경
+    // 자사 공고에 접수된 지원서의 검토 상태만 변경
     @Modifying
     @Query(value = """
-        UPDATE applications a
-        JOIN postings p ON p.id = a.posting_id
-        SET a.status = :status
-        WHERE a.id = :applicationId
-        AND p.company_id = :companyId
-        """, nativeQuery = true)
-
+            UPDATE applications AS a
+            SET status = :status
+            FROM postings AS p
+            WHERE a.id = :applicationId
+              AND p.id = a.posting_id
+              AND p.company_id = :companyId
+            """, nativeQuery = true)
     int updateReviewStatus(
-        @Param("applicationId") Long applicationId,
-        @Param("companyId") Long companyId,
-        @Param("status") String status);
+            @Param("applicationId") Long applicationId, 
+            @Param("companyId") Long companyId, 
+            @Param("status") String status);
 }
