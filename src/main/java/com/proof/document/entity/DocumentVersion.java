@@ -43,10 +43,9 @@ public class DocumentVersion {
     @Column(name = "page_count")
     private Integer pageCount;
 
-    @Enumerated(EnumType.STRING)
-    @JdbcTypeCode(SqlTypes.VARCHAR)
-    @Column(name = "extract_method", length = 20)
-    private ExtractMethod extractMethod;
+    // 추출한 자기소개서 원문만 저장하고 다른 문서 유형은 비워 둔다.
+    @Column(name = "extracted_cover_letter_text", columnDefinition = "TEXT")
+    private String extractedCoverLetterText;
 
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.VARCHAR)
