@@ -41,7 +41,7 @@ public class PushTokenController {
 	/** 기기 토큰 삭제 — 없는 토큰이어도 204 */
 	@DeleteMapping("/api/v1/push-tokens/{token}")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
-	public void delete(@AuthenticationPrincipal LoginUser me, @PathVariable String token) {
+	public void delete(@AuthenticationPrincipal LoginUser me, @PathVariable(name = "token") String token) {
 		pushTokenService.delete(me.userId(), token);
 	}
 }
