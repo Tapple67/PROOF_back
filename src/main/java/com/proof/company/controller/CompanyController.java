@@ -65,7 +65,7 @@ public class CompanyController {
 	 * <p>inline: 브라우저가 내려받지 않고 바로 연다. 관리자 권한 검사는 보안 설정(/api/v1/admin/** → ADMIN)에서 한다.
 	 */
 	@GetMapping("/api/v1/admin/companies/{companyId}/reg-cert")
-	public ResponseEntity<Resource> regCert(@PathVariable Long companyId) {
+	public ResponseEntity<Resource> regCert(@PathVariable(name = "companyId") Long companyId) {
 		RegCertFile file = companyService.getRegCert(companyId);
 		ContentDisposition disposition = ContentDisposition.inline().filename(file.fileName()).build();
 		return ResponseEntity.ok()
