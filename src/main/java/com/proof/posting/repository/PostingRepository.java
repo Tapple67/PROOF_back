@@ -19,9 +19,9 @@ import com.proof.posting.entity.PostingStatus;
 
 import jakarta.persistence.LockModeType;
 
-// table: postings
 public interface PostingRepository extends JpaRepository<Posting, Long> {
-    // 로그인한 담당자의 소속 기업으로 공고를 등록하고 생성된 ID를 반환
+
+    // 로그인한 담당자의 소속 기업으로 공고를 등록하고 생성된 ID를 반환한다.
     @Transactional
     default Long insertManual(Company company, PostingCreateRequest request) {
         return insertPosting(
@@ -31,7 +31,7 @@ public interface PostingRepository extends JpaRepository<Posting, Long> {
                 request.getStatus().name());
     }
 
-    // 등록 경로, 공고 버전, 생성 시각은 DB 기본값을 사용
+    // 등록 경로, 공고 버전, 생성 시각은 DB 기본값을 사용한다.
     @Query(value = """
             WITH inserted AS (
                 INSERT INTO postings (
@@ -53,17 +53,23 @@ public interface PostingRepository extends JpaRepository<Posting, Long> {
             @Param("request") PostingCreateRequest request,
             @Param("status") String status);
 
-    // 게시 상태에 따라 공고 목록과 상세를 조회
+    // 공개 공고 목록과 상세를 조회할 때 게시 상태를 확인한다.
     List<Posting> findAllByStatus(PostingStatus status);
 
     Optional<Posting> findByIdAndStatus(Long id, PostingStatus status);
 
-    // 수정·삭제할 공고를 조회하고 트랜잭션이 끝날 때까지 해당 행을 잠굼
+    // 소속 기업의 공고를 상태에 관계없이 최신 등록순으로 조회한다.
+    List<Posting> findAllByCompany_IdOrderByIdDesc(Long companyId);
+
+    // 임시 저장 공고도 해당 기업 소유일 때만 조회한다.
+    Optional<Posting> findByIdAndCompany_Id(Long id, Long companyId);
+
+    // 수정·삭제할 공고의 행을 트랜잭션이 끝날 때까지 잠근다.
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select p from Posting p where p.id = :postingId")
     Optional<Posting> findForUpdate(@Param("postingId") Long postingId);
 
-    // 자사 공고를 수정, 기존 본문과 요청 본문이 다를 때만 버전을 올림
+    // 자사 공고를 수정하고, 본문이 바뀐 경우에만 버전을 올린다.
     @Modifying
     @Query(value = """
             UPDATE postings
@@ -88,6 +94,6 @@ public interface PostingRepository extends JpaRepository<Posting, Long> {
             @Param("request") PostingUpdateRequest request,
             @Param("status") String status);
 
-    // 수집처와 외부 공고 ID로 기존 공고를 조회
+    // 수집처와 외부 공고 ID로 이미 수집된 공고를 찾는다.
     Optional<Posting> findByCollectSourceAndExternalId(CollectSource collectSource, String externalId);
 }
