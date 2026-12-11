@@ -6,7 +6,7 @@ import com.proof.document.entity.Document;
 import com.proof.document.entity.DocumentVersion;
 import com.proof.document.repository.DocumentRepository;
 import com.proof.document.repository.DocumentVersionRepository;
-import com.proof.document.service.DocumentEmbeddingService.PdfVersionSaved;
+import com.proof.document.service.DocumentEmbeddingService.DocumentVersionSaved;
 import com.proof.global.common.ErrorCode;
 import com.proof.global.common.ProofException;
 import com.proof.global.file.FileStorage;
@@ -51,13 +51,13 @@ public class DocumentService {
     @Transactional
     public DocumentDetailResponse createPdf(Long userId, DocumentCreateRequest request) {
         if (request.docType() != DocType.RESUME && request.docType() != DocType.PORTFOLIO) {
-            throw new ProofException(ErrorCode.VALIDATION_FAILED, "자료 종류는 RESUME 또는 PORTFOLIO여야 합니다.");
+            throw new ProofException(
+                    ErrorCode.VALIDATION_FAILED, "자료 종류는 RESUME 또는 PORTFOLIO여야 합니다.");
         }
 
         MultipartFile file = request.file();
         String name = validatePdf(file);
-        Document document = documents.save(
-                Document.create(owner(userId), request.title().strip(), request.docType()));
+        Document document = documents.save(Document.create(owner(userId), request.title().strip(), request.docType()));
 
         String key = storage.save(file, DIRECTORY);
         removeOnRollback(key);
@@ -65,8 +65,7 @@ public class DocumentService {
         DocumentVersion version = versions.save(DocumentVersion.createPdf(document, 1, name, key));
 
         // 이벤트를 받은 서비스는 이 트랜잭션이 커밋된 뒤 Python을 호출한다.
-        events.publishEvent(new PdfVersionSaved(version.getId(), key));
-
+        events.publishEvent(new DocumentVersionSaved(version.getId(), key));
         return DocumentDetailResponse.from(document, List.of(version));
     }
 
@@ -75,22 +74,22 @@ public class DocumentService {
     public DocumentDetailResponse createGithub(Long userId, DocumentGithubCreateRequest request) {
         User user = owner(userId);
         GithubReadmeClient.Readme readme = github.fetch(request.repoUrl());
-        Document document = documents.save(
-                Document.create(user, request.title().strip(), DocType.GITHUB));
+        Document document = documents.save(Document.create(user, request.title().strip(), DocType.GITHUB));
 
         String key = storage.saveText(readme.content(), DIRECTORY);
         removeOnRollback(key);
 
-        DocumentVersion version = versions.save(
-                DocumentVersion.createGithub(document, 1, "README.md", key, readme.repoUrl(), null));
+        DocumentVersion version = versions.save(DocumentVersion.createGithub(document, 1, "README.md", key, readme.repoUrl(), null));
+
+        // README 버전이 커밋되면 문서 임베딩을 요청한다.
+        events.publishEvent(new DocumentVersionSaved(version.getId(), key));
+
         return DocumentDetailResponse.from(document, List.of(version));
     }
 
     // 기존 PDF 자료에 새 버전을 추가하고 해당 버전의 임베딩을 요청한다.
     @Transactional
-    public DocumentDetailResponse addPdfVersion(
-            Long userId, Long documentId, DocumentVersionCreateRequest request) {
-
+    public DocumentDetailResponse addPdfVersion(Long userId, Long documentId, DocumentVersionCreateRequest request) {
         MultipartFile file = request.file();
         String fileName = validatePdf(file);
 
@@ -99,24 +98,20 @@ public class DocumentService {
                 .orElseThrow(() -> new ProofException(ErrorCode.NOT_FOUND));
 
         if (document.getDocType() != DocType.RESUME && document.getDocType() != DocType.PORTFOLIO) {
-            throw new ProofException(
-                    ErrorCode.VALIDATION_FAILED, "이력서와 포트폴리오만 PDF 버전을 추가할 수 있습니다.");
+            throw new ProofException(ErrorCode.VALIDATION_FAILED, "이력서와 포트폴리오만 PDF 버전을 추가할 수 있습니다.");
         }
 
         List<DocumentVersion> existingVersions =
                 versions.findAllByDocument_IdOrderByVersionNoDesc(documentId);
-        int nextVersionNo = existingVersions.isEmpty()
-                ? 1
-                : existingVersions.get(0).getVersionNo() + 1;
+        int nextVersionNo = existingVersions.isEmpty() ? 1 : existingVersions.get(0).getVersionNo() + 1;
 
         String key = storage.save(file, DIRECTORY);
         removeOnRollback(key);
 
-        DocumentVersion version = versions.save(
-                DocumentVersion.createPdf(document, nextVersionNo, fileName, key));
+        DocumentVersion version = versions.save(DocumentVersion.createPdf(document, nextVersionNo, fileName, key));
 
         // 청크가 이번에 생성된 문서 버전에 연결되도록 그 버전의 DB ID를 전달한다.
-        events.publishEvent(new PdfVersionSaved(version.getId(), key));
+        events.publishEvent(new DocumentVersionSaved(version.getId(), key));
 
         List<DocumentVersion> updatedVersions = new ArrayList<>();
         updatedVersions.add(version);
@@ -127,25 +122,21 @@ public class DocumentService {
 
     // 내 자료 목록에 각 자료의 최신 버전 정보를 붙여 반환한다.
     public List<DocumentListResponse> list(Long userId) {
-        Map<Long, DocumentVersion> latest = versions.findLatestByUserId(userId).stream()
-                .collect(Collectors.toMap(v -> v.getDocument().getId(), v -> v));
+        Map<Long, DocumentVersion> latest = versions.findLatestByUserId(userId).stream().collect(Collectors.toMap(v -> v.getDocument().getId(), v -> v));
 
-        return documents.findAllByUser_IdOrderByIdDesc(userId).stream()
-                .map(document -> DocumentListResponse.from(document, latest.get(document.getId())))
-                .toList();
+        return documents.findAllByUser_IdOrderByIdDesc(userId).stream().map(document -> DocumentListResponse.from(document, latest.get(document.getId()))).toList();
     }
 
     // 로그인한 사용자의 자료 상세 정보와 전체 버전 목록을 조회한다.
     public DocumentDetailResponse detail(Long userId, Long id) {
         return DocumentDetailResponse.from(
-                ownedDocument(userId, id),
-                versions.findAllByDocument_IdOrderByVersionNoDesc(id));
+                ownedDocument(userId, id),versions.findAllByDocument_IdOrderByVersionNoDesc(id));
     }
 
     // 사용자와 자료가 모두 일치하는 버전의 원본 파일을 읽는다.
     public OriginalFile original(Long userId, Long id, Long versionId) {
-        DocumentVersion version = versions.findByIdAndDocument_IdAndDocument_User_Id(versionId, id, userId)
-                .orElseThrow(() -> new ProofException(ErrorCode.NOT_FOUND));
+        DocumentVersion version = versions.findByIdAndDocument_IdAndDocument_User_Id(
+                        versionId, id, userId).orElseThrow(() -> new ProofException(ErrorCode.NOT_FOUND));
 
         if (!StringUtils.hasText(version.getS3Key())) {
             throw new ProofException(ErrorCode.NOT_FOUND, "저장된 원문이 없습니다.");
@@ -155,7 +146,6 @@ public class DocumentService {
         if (!resource.exists() || !resource.isReadable()) {
             throw new ProofException(ErrorCode.NOT_FOUND, "저장된 원문을 찾을 수 없습니다.");
         }
-
         return new OriginalFile(version.getFileName(), version.getDocument().getDocType(), resource);
     }
 
@@ -165,8 +155,7 @@ public class DocumentService {
         Document document = ownedDocument(userId, id);
         document.rename(request.title().strip());
 
-        return DocumentDetailResponse.from(
-                document, versions.findAllByDocument_IdOrderByVersionNoDesc(id));
+        return DocumentDetailResponse.from(document, versions.findAllByDocument_IdOrderByVersionNoDesc(id));
     }
 
     // 분석 참조 여부를 확인한 뒤 자료와 버전을 삭제한다.
@@ -204,15 +193,14 @@ public class DocumentService {
         });
     }
 
+    // 로그인한 회원의 엔티티를 조회한다.
     private User owner(Long userId) {
-        return users.findById(userId)
-                .orElseThrow(() -> new ProofException(ErrorCode.UNAUTHORIZED));
+        return users.findById(userId).orElseThrow(() -> new ProofException(ErrorCode.UNAUTHORIZED));
     }
 
     // 로그인한 사용자 소유의 자료만 조회한다.
     private Document ownedDocument(Long userId, Long id) {
-        return documents.findByIdAndUser_Id(id, userId)
-                .orElseThrow(() -> new ProofException(ErrorCode.NOT_FOUND));
+        return documents.findByIdAndUser_Id(id, userId).orElseThrow(() -> new ProofException(ErrorCode.NOT_FOUND));
     }
 
     // 등록이 롤백되면 파일 저장소에 남은 원본을 지운다.
@@ -246,10 +234,8 @@ public class DocumentService {
         } catch (IOException e) {
             throw new ProofException(ErrorCode.VALIDATION_FAILED, "업로드한 파일을 읽을 수 없습니다.");
         }
-
         return name;
     }
-
-    public record OriginalFile(String fileName, DocType docType, Resource resource) {
-    }
+    /* 원본 파일 다운로드시 , 파일과 그 정보를 컨트롤러에 넘기기위한 객체 */
+    public record OriginalFile(String fileName, DocType docType, Resource resource) {}
 }

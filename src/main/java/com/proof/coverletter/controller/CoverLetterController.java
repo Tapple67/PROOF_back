@@ -5,6 +5,8 @@ import com.proof.coverletter.dto.CoverLetterDto.CreateRequest;
 import com.proof.coverletter.dto.CoverLetterDto.Detail;
 import com.proof.coverletter.dto.CoverLetterDto.RevisionRequest;
 import com.proof.coverletter.dto.CoverLetterDto.Summary;
+import com.proof.coverletter.service.CoverLetterFeedbackService;
+import com.proof.coverletter.service.CoverLetterFeedbackService.Feedback;
 import com.proof.coverletter.service.CoverLetterService;
 import com.proof.global.common.ApiResponse;
 import com.proof.global.security.LoginUser;
@@ -30,6 +32,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class CoverLetterController {
 
     private final CoverLetterService service;
+    private final CoverLetterFeedbackService feedbackService;
 
     @GetMapping
     public ApiResponse<List<Summary>> list(@AuthenticationPrincipal LoginUser user) {
@@ -71,5 +74,16 @@ public class CoverLetterController {
             @PathVariable("versionId") Long versionId,
             @Valid @RequestBody CopyRequest request) {
         return ApiResponse.ok(service.copy(user.userId(), documentId, versionId, request));
+    }
+
+    // 저장된 자소서 버전에서 선택한 문항의 보완점을 요청한다.
+    @PostMapping("/{documentId}/versions/{versionId}/questions/{questionNo}/feedback")
+    public ApiResponse<Feedback> feedback(
+            @AuthenticationPrincipal LoginUser user,
+            @PathVariable("documentId") Long documentId,
+            @PathVariable("versionId") Long versionId,
+            @PathVariable("questionNo") Integer questionNo) {
+        return ApiResponse.ok(
+                feedbackService.review(user.userId(), documentId, versionId, questionNo));
     }
 }

@@ -18,34 +18,56 @@ import com.proof.posting.dto.PostingCreateRequest;
 import com.proof.posting.dto.PostingDetailResponse;
 import com.proof.posting.dto.PostingUpdateRequest;
 import com.proof.posting.service.PostingService;
+import com.proof.posting.service.PostingService.CompanyPostingDetail;
+import com.proof.posting.service.PostingService.CompanyPostingSummary;
 
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
-@RestController 
+@RestController
 @RequestMapping("/api/v1")
-@RequiredArgsConstructor 
+@RequiredArgsConstructor
 public class PostingController {
+
     private final PostingService postingService;
 
-    // 로그인한 담당자의 등록 요청을 처리하고 생성된 공고 ID를 반환(공고 등록)
+    // 로그인한 기업 담당자가 공고를 등록하고 생성된 공고 ID를 받는다.
     @PostMapping("/postings")
     public ApiResponse<Long> create(
             @AuthenticationPrincipal LoginUser me,
             @Valid @RequestBody PostingCreateRequest request) {
         return ApiResponse.ok(postingService.create(me, request));
     }
-    // 공고 목록 조회
+
+    // 게시 중인 공고 목록을 조회한다.
     @GetMapping("/postings1")
     public ApiResponse<List<PostingDetailResponse>> list() {
         return ApiResponse.ok(postingService.list());
     }
-    // 공고 상세 조회
+
+    // 게시 중인 공고의 본문과 현재 버전의 요건을 조회한다.
     @GetMapping("/postings1/{postingId}")
-    public ApiResponse<PostingDetailResponse> detail(@PathVariable("postingId") Long postingId) {
+    public ApiResponse<PostingDetailResponse> detail(
+            @PathVariable("postingId") Long postingId) {
         return ApiResponse.ok(postingService.detail(postingId));
     }
-    // 공고 수정
+
+    // 로그인한 기업의 공고 목록을 조회하며 임시 저장 공고도 포함한다.
+    @GetMapping("/company/postings")
+    public ApiResponse<List<CompanyPostingSummary>> listForCompany(
+            @AuthenticationPrincipal LoginUser me) {
+        return ApiResponse.ok(postingService.listForCompany(me));
+    }
+
+    // 로그인한 기업이 소유한 공고의 상세와 현재 게시 상태를 조회한다.
+    @GetMapping("/company/postings/{postingId}")
+    public ApiResponse<CompanyPostingDetail> detailForCompany(
+            @AuthenticationPrincipal LoginUser me,
+            @PathVariable("postingId") Long postingId) {
+        return ApiResponse.ok(postingService.detailForCompany(me, postingId));
+    }
+
+    // 기업 담당자가 자사 공고의 내용을 수정한다.
     @PutMapping("/postings2/{postingId}")
     public ApiResponse<Long> update(
             @AuthenticationPrincipal LoginUser me,
@@ -53,7 +75,8 @@ public class PostingController {
             @Valid @RequestBody PostingUpdateRequest request) {
         return ApiResponse.ok(postingService.update(me, postingId, request));
     }
-    // 공고 삭제
+
+    // 기업 담당자가 자사 공고를 삭제한다.
     @DeleteMapping("/postings3/{postingId}")
     public ApiResponse<Void> delete(
             @AuthenticationPrincipal LoginUser me,
