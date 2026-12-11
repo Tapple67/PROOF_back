@@ -53,7 +53,7 @@ public class ReportController {
 	 */
 	@PatchMapping("/api/v1/admin/reports/{reportId}")
 	public ApiResponse<ReportHandleResponse> handle(
-			@PathVariable Long reportId,
+			@PathVariable(name = "reportId") Long reportId,
 			@Valid @RequestBody ReportHandleRequest request) {
 		return ApiResponse.ok(reportService.handle(reportId, request));
 	}
@@ -65,8 +65,8 @@ public class ReportController {
 	 */
 	@GetMapping("/api/v1/admin/reports")
 	public ApiResponse<PageResponse<ReportResponse>> list(
-			@RequestParam(required = false) ReportStatus status,
-			@RequestParam(required = false) ReportTarget targetType,
+			@RequestParam(name = "status", required = false) ReportStatus status,
+			@RequestParam(name = "targetType", required = false) ReportTarget targetType,
 			@PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable) {
 		return ApiResponse.ok(reportService.search(status, targetType, pageable));
 	}
