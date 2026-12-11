@@ -24,8 +24,7 @@ import org.springframework.web.client.RestClient;
 @Service
 public class DocumentEmbeddingService {
 
-    private static final Logger log =
-            LoggerFactory.getLogger(DocumentEmbeddingService.class);
+    private static final Logger log = LoggerFactory.getLogger(DocumentEmbeddingService.class);
 
     private final FileStorage storage;
     private final RestClient pythonClient;
@@ -40,52 +39,43 @@ public class DocumentEmbeddingService {
         this.storage = storage;
         this.jdbcTemplate = jdbcTemplate;
 
-        // Python 서버 연결은 5초, 처리 응답은 최대 120초 기다린다.
+        // FastAPI에 JSON 본문을 전달할 때 HTTP/1.1을 사용한다.
         HttpClient httpClient = HttpClient.newBuilder()
                 .version(HttpClient.Version.HTTP_1_1)
                 .connectTimeout(Duration.ofSeconds(5))
                 .build();
-        JdkClientHttpRequestFactory requestFactory =
-                new JdkClientHttpRequestFactory(httpClient);
+        JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(httpClient);
         requestFactory.setReadTimeout(Duration.ofSeconds(120));
 
-        this.pythonClient = RestClient.builder()
-                .baseUrl(baseUrl)
-                .requestFactory(requestFactory)
-                .build();
+        this.pythonClient = RestClient.builder().baseUrl(baseUrl).requestFactory(requestFactory).build();
 
+        // 문서 등록이 커밋된 뒤 추출 상태를 별도 트랜잭션에서 갱신한다.
         this.statusTransaction = new TransactionTemplate(transactionManager);
-        this.statusTransaction.setPropagationBehavior(
-                TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.statusTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
-    // PDF 등록 시 저장된 문서 버전 ID와 파일 저장 키를 전달한다.
-    public record PdfVersionSaved(Long versionId, String storageKey) {}
+    // 저장된 PDF 또는 README의 문서 버전 ID와 파일 저장 키를 전달한다.
+    public record DocumentVersionSaved(Long versionId, String storageKey) {}
 
     // 문서 버전이 DB에 커밋된 뒤 Python에 임베딩을 요청한다.
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
-    public void embedPdf(PdfVersionSaved event) {
+    public void embedDocument(DocumentVersionSaved event) {
         ParseStatus status;
         try {
-            int savedCount = ingestPdf(event.versionId(), event.storageKey());
+            int savedCount = ingestDocument(event.versionId(), event.storageKey());
             status = savedCount > 0 ? ParseStatus.DONE : ParseStatus.FAILED;
         } catch (IOException | RuntimeException e) {
-            log.warn("PDF 임베딩 요청 실패: versionId={}", event.versionId(), e);
+            log.warn("문서 임베딩 요청 실패: versionId={}", event.versionId(), e);
             status = ParseStatus.FAILED;
         }
-
         updateStatus(event.versionId(), status);
     }
 
-    private int ingestPdf(Long versionId, String storageKey) throws IOException {
-        // 저장 키를 같은 PC의 Python이 읽을 수 있는 절대 경로로 변환한다.
-        String absolutePath = storage.read(storageKey)
-                .getFile()
-                .toPath()
-                .toRealPath()
-                .toString();
+    private int ingestDocument(Long versionId, String storageKey) throws IOException {
+        // 저장 키를 같은 PC의 Python이 읽을 수 있는 실제 파일 경로로 변환한다.
+        String absolutePath = storage.read(storageKey).getFile().toPath().toRealPath().toString();
 
-        // Python API의 s3_key에는 절대 경로를, version_id에는 문서 버전 PK를 보낸다.
+        // Python에 파일 절대 경로와 document_versions의 PK를 전달한다.
         Map<String, Integer> response = pythonClient.post()
                 .uri("/embedding/documents")
                 .contentType(MediaType.APPLICATION_JSON)
@@ -93,6 +83,7 @@ public class DocumentEmbeddingService {
                 .retrieve()
                 .body(new ParameterizedTypeReference<Map<String, Integer>>() {});
 
+        // Python이 반환한 청크 저장 건수를 확인한다.
         Integer savedCount = response == null ? null : response.get("저장건수");
         if (savedCount == null || savedCount < 0) {
             throw new IllegalStateException("Python 응답에 유효한 저장건수가 없습니다.");
@@ -100,7 +91,7 @@ public class DocumentEmbeddingService {
         return savedCount;
     }
 
-    // 새 트랜잭션에서 대기 중인 버전의 추출 상태를 완료 또는 실패로 바꾼다.
+    // 아직 대기 중인 문서 버전만 완료 또는 실패로 갱신한다.
     private void updateStatus(Long versionId, ParseStatus status) {
         statusTransaction.executeWithoutResult(transaction ->
                 jdbcTemplate.update("""
