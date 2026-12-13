@@ -3,6 +3,8 @@ package com.proof.posting.dto;
 import java.time.LocalDateTime;
 import java.util.List;
 
+import org.springframework.util.StringUtils;
+
 import com.proof.posting.entity.Posting;
 
 import lombok.AllArgsConstructor;
@@ -10,17 +12,18 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-@Data 
-@Builder 
-@NoArgsConstructor 
-@AllArgsConstructor 
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
 public class PostingDetailResponse {
+
     // 목록과 상세에서 공통으로 사용하는 정보
     private Long id;
     private String title;
     private String orgName;
 
-    // 상세 조회에서 반환하는 본문, 채용 조건, 현재 버전의 요건
+    // 공고 상세에서 사용하는 정보
     private String description;
     private String jobCategory;
     private String careerLevel;
@@ -32,17 +35,22 @@ public class PostingDetailResponse {
     private Integer currentVersion;
     private List<RequirementResponse> requirements;
 
-    // 기존 목록 조회에서 사용
+    // 화면에서 공고 첨부 여부와 표시 형식을 확인하는 정보
+    private boolean hasOriginalFile;
+    private String originalFileName;
+    private String originalFileContentType;
+
     public static PostingDetailResponse from(Posting posting) {
         return PostingDetailResponse.builder()
                 .id(posting.getId())
                 .title(posting.getTitle())
                 .orgName(posting.getOrgName())
+                .hasOriginalFile(StringUtils.hasText(posting.getOriginalFileKey()))
                 .build();
     }
 
-    // 상세 조회에서는 공통 정보에 본문과 요건을 추가
-    public static PostingDetailResponse from(Posting posting, List<RequirementResponse> requirements) {
+    public static PostingDetailResponse from(
+            Posting posting, List<RequirementResponse> requirements) {
         PostingDetailResponse response = from(posting);
         response.setDescription(posting.getDescription());
         response.setJobCategory(posting.getJobCategory());
@@ -54,6 +62,8 @@ public class PostingDetailResponse {
         response.setCloseAt(posting.getCloseAt());
         response.setCurrentVersion(posting.getCurrentVersion());
         response.setRequirements(requirements);
+        response.setOriginalFileName(posting.getOriginalFileName());
+        response.setOriginalFileContentType(posting.getOriginalFileContentType());
         return response;
     }
 }

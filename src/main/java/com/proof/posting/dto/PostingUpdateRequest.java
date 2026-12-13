@@ -34,7 +34,7 @@ public class PostingUpdateRequest {
     @Size(max = 500)
     private String keywords;
 
-    @NotBlank
+    // 첨부 파일이 있는 공고는 본문을 생략할 수 있다.
     @ToString.Exclude
     private String description;
 

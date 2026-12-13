@@ -1,4 +1,3 @@
-
 package com.proof;
 
 import org.springframework.boot.SpringApplication;

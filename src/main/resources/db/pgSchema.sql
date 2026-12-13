@@ -65,6 +65,8 @@ CREATE TABLE postings (
   keywords VARCHAR(500) NULL,
   description TEXT NULL,
   original_file_key VARCHAR(500) NULL,
+  original_file_name VARCHAR(255) NULL,
+  original_file_content_type VARCHAR(100) NULL,
   source_url VARCHAR(500) NULL,
   close_at TIMESTAMP(6) NULL,
   current_version INT NOT NULL DEFAULT 1,
