@@ -1,7 +1,9 @@
 package com.proof.posting.service;
 
+import java.io.IOException;
 import java.net.http.HttpClient;
 import java.time.Duration;
+import java.util.HashMap;
 import java.util.Map;
 
 import org.slf4j.Logger;
@@ -11,22 +13,43 @@ import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestClient;
-import org.springframework.web.client.RestClientException;
+
+import com.proof.global.file.FileStorage;
+import com.proof.posting.entity.PostingStatus;
+import com.proof.posting.repository.PostingRepository;
 
 @Service
 public class PostingAnalysisService {
 
     private static final Logger log = LoggerFactory.getLogger(PostingAnalysisService.class);
 
+    private final PostingRepository postingRepository;
+    private final FileStorage storage;
+    private final TransactionTemplate lookupTransaction;
     private final RestClient pythonClient;
 
     public PostingAnalysisService(
+            PostingRepository postingRepository,
+            FileStorage storage,
+            PlatformTransactionManager transactionManager,
             @Value("${proof.python.base-url:http://127.0.0.1:8000}") String baseUrl) {
+        this.postingRepository = postingRepository;
+        this.storage = storage;
 
-        // PDF 연동에서 확인한 HTTP/1.1 설정을 공고 요청에도 적용한다.
+        // 게시 커밋 이후 별도의 읽기 트랜잭션에서 현재 공고를 확인한다.
+        this.lookupTransaction = new TransactionTemplate(transactionManager);
+        this.lookupTransaction.setReadOnly(true);
+        this.lookupTransaction.setPropagationBehavior(
+                TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+
+        // 기존 문서 분석과 같은 HTTP/1.1 방식으로 Python을 호출한다.
         HttpClient httpClient = HttpClient.newBuilder()
                 .version(HttpClient.Version.HTTP_1_1)
                 .connectTimeout(Duration.ofSeconds(5))
@@ -42,37 +65,63 @@ public class PostingAnalysisService {
                 .build();
     }
 
-    // 게시된 공고의 ID와 이번에 분석할 버전 번호를 전달한다.
-    public record PostingPublished(Long postingId, int postingVersion) {}
+    public record PostingPublished(Long postingId, int postingVersion) {
+    }
 
-    // 공고 트랜잭션이 커밋된 뒤 Python에 요건 추출을 요청한다.
+    private record AnalysisSource(String fileKey) {
+    }
+
+    // 게시가 확정된 뒤 Python에 공고 분석을 요청한다.
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void analyzePosting(PostingPublished event) {
         try {
-            Map<String, Integer> result = pythonClient.post()
-                    .uri("/embedding/postings")
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(Map.of(
-                            "posting_id", event.postingId(),
-                            "posting_version", event.postingVersion()))
-                    .retrieve()
-                    .body(new ParameterizedTypeReference<Map<String, Integer>>() {});
+            AnalysisSource source = lookupTransaction.execute(transaction ->
+                    postingRepository.findByIdAndStatus(event.postingId(), PostingStatus.OPEN)
+                            .filter(posting -> Integer.valueOf(event.postingVersion())
+                                    .equals(posting.getCurrentVersion()))
+                            .map(posting -> new AnalysisSource(posting.getOriginalFileKey()))
+                            .orElse(null));
 
-            // 응답의 버전과 요건 수를 확인해 분석 결과를 로그에 남긴다.
-            if (result == null
-                    || !Integer.valueOf(event.postingVersion()).equals(result.get("공고버전"))
-                    || result.get("요건수") == null) {
-                log.warn("공고 요건 추출 응답 확인 필요: postingId={}, postingVersion={}",
+            if (source == null) {
+                log.info("게시 상태 또는 버전 변경으로 분석 생략: postingId={}, version={}",
                         event.postingId(), event.postingVersion());
                 return;
             }
 
-            log.info("공고 요건 추출 완료: postingId={}, postingVersion={}, requirements={}",
+            Map<String, Object> request = new HashMap<>();
+            request.put("posting_id", event.postingId());
+            request.put("posting_version", event.postingVersion());
+
+            // 첨부 공고는 같은 PC의 Python이 읽을 수 있는 절대 경로를 전달한다.
+            if (StringUtils.hasText(source.fileKey())) {
+                String absolutePath = storage.read(source.fileKey())
+                        .getFile()
+                        .toPath()
+                        .toRealPath()
+                        .toString();
+                request.put("s3_key", absolutePath);
+            }
+
+            Map<String, Integer> result = pythonClient.post()
+                    .uri("/embedding/postings")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(request)
+                    .retrieve()
+                    .body(new ParameterizedTypeReference<Map<String, Integer>>() {});
+
+            if (result == null
+                    || !Integer.valueOf(event.postingVersion()).equals(result.get("공고버전"))
+                    || result.get("요건수") == null) {
+                log.warn("공고 분석 응답 확인 필요: postingId={}, version={}",
+                        event.postingId(), event.postingVersion());
+                return;
+            }
+
+            log.info("공고 요건 추출 완료: postingId={}, version={}, requirements={}",
                     event.postingId(), event.postingVersion(), result.get("요건수"));
-        } catch (RestClientException e) {
-            // 이미 게시된 공고는 유지하고 Python 호출 실패를 기록한다.
-            log.warn("공고 요건 추출 요청 실패: postingId={}, postingVersion={}",
-                    event.postingId(), event.postingVersion(), e);
+        } catch (IOException | RuntimeException exception) {
+            log.warn("공고 요건 추출 요청 실패: postingId={}, version={}",
+                    event.postingId(), event.postingVersion(), exception);
         }
     }
 }
