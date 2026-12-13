@@ -21,14 +21,28 @@ import jakarta.persistence.LockModeType;
 
 public interface PostingRepository extends JpaRepository<Posting, Long> {
 
-    // 로그인한 담당자의 소속 기업으로 공고를 등록하고 생성된 ID를 반환한다.
+    // 기존 텍스트 공고 등록에서도 같은 INSERT를 사용한다.
     @Transactional
     default Long insertManual(Company company, PostingCreateRequest request) {
+        return insertManual(company, request, null, null, null);
+    }
+
+    // 서비스가 저장한 파일의 경로와 메타데이터를 공고에 기록한다.
+    @Transactional
+    default Long insertManual(
+            Company company,
+            PostingCreateRequest request,
+            String fileKey,
+            String fileName,
+            String fileContentType) {
         return insertPosting(
                 company.getId(),
                 company.getName(),
                 request,
-                request.getStatus().name());
+                request.getStatus().name(),
+                fileKey,
+                fileName,
+                fileContentType);
     }
 
     // 등록 경로, 공고 버전, 생성 시각은 DB 기본값을 사용한다.
@@ -36,12 +50,14 @@ public interface PostingRepository extends JpaRepository<Posting, Long> {
             WITH inserted AS (
                 INSERT INTO postings (
                     company_id, org_name, title, job_category, career_level,
-                    close_at, keywords, description, status
+                    close_at, keywords, description, status,
+                    original_file_key, original_file_name, original_file_content_type
                 ) VALUES (
                     :companyId, :orgName, :#{#request.title},
                     :#{#request.jobCategory}, :#{#request.careerLevel},
                     :#{#request.closeAt}, :#{#request.keywords},
-                    :#{#request.description}, :status
+                    :#{#request.description}, :status,
+                    :fileKey, :fileName, :fileContentType
                 )
                 RETURNING id
             )
@@ -51,7 +67,10 @@ public interface PostingRepository extends JpaRepository<Posting, Long> {
             @Param("companyId") Long companyId,
             @Param("orgName") String orgName,
             @Param("request") PostingCreateRequest request,
-            @Param("status") String status);
+            @Param("status") String status,
+            @Param("fileKey") String fileKey,
+            @Param("fileName") String fileName,
+            @Param("fileContentType") String fileContentType);
 
     // 공개 공고 목록과 상세를 조회할 때 게시 상태를 확인한다.
     List<Posting> findAllByStatus(PostingStatus status);
@@ -69,12 +88,23 @@ public interface PostingRepository extends JpaRepository<Posting, Long> {
     @Query("select p from Posting p where p.id = :postingId")
     Optional<Posting> findForUpdate(@Param("postingId") Long postingId);
 
-    // 자사 공고를 수정하고, 본문이 바뀐 경우에만 버전을 올린다.
+    // 기존 수정 경로에서는 첨부를 그대로 유지한다.
+    default void updateOwnedPosting(
+            Long postingId,
+            Long companyId,
+            PostingUpdateRequest request,
+            String status) {
+        updateOwnedPostingWithOriginal(
+                postingId, companyId, request, status, null, null, null);
+    }
+
+    // 본문이나 원본 파일이 달라질 때 공고 버전을 올린다.
     @Modifying
     @Query(value = """
             UPDATE postings
             SET current_version = CASE
                     WHEN description IS DISTINCT FROM :#{#request.description}
+                      OR original_file_key IS DISTINCT FROM COALESCE(:fileKey, original_file_key)
                     THEN current_version + 1
                     ELSE current_version
                 END,
@@ -84,16 +114,23 @@ public interface PostingRepository extends JpaRepository<Posting, Long> {
                 close_at = :#{#request.closeAt},
                 keywords = :#{#request.keywords},
                 description = :#{#request.description},
-                status = :status
+                status = :status,
+                original_file_key = COALESCE(:fileKey, original_file_key),
+                original_file_name = COALESCE(:fileName, original_file_name),
+                original_file_content_type = COALESCE(:fileContentType, original_file_content_type)
             WHERE id = :postingId
               AND company_id = :companyId
             """, nativeQuery = true)
-    void updateOwnedPosting(
+    void updateOwnedPostingWithOriginal(
             @Param("postingId") Long postingId,
             @Param("companyId") Long companyId,
             @Param("request") PostingUpdateRequest request,
-            @Param("status") String status);
+            @Param("status") String status,
+            @Param("fileKey") String fileKey,
+            @Param("fileName") String fileName,
+            @Param("fileContentType") String fileContentType);
 
     // 수집처와 외부 공고 ID로 이미 수집된 공고를 찾는다.
-    Optional<Posting> findByCollectSourceAndExternalId(CollectSource collectSource, String externalId);
+    Optional<Posting> findByCollectSourceAndExternalId(
+            CollectSource collectSource, String externalId);
 }

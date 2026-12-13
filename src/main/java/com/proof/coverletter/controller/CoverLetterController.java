@@ -7,6 +7,7 @@ import com.proof.coverletter.dto.CoverLetterDto.RevisionRequest;
 import com.proof.coverletter.dto.CoverLetterDto.Summary;
 import com.proof.coverletter.service.CoverLetterFeedbackService;
 import com.proof.coverletter.service.CoverLetterFeedbackService.Feedback;
+import com.proof.coverletter.service.CoverLetterFeedbackService.ResumeFeedback;
 import com.proof.coverletter.service.CoverLetterService;
 import com.proof.global.common.ApiResponse;
 import com.proof.global.security.LoginUser;
@@ -85,5 +86,26 @@ public class CoverLetterController {
             @PathVariable("questionNo") Integer questionNo) {
         return ApiResponse.ok(
                 feedbackService.review(user.userId(), documentId, versionId, questionNo));
+    }
+
+    // 선택한 이력서 버전에서 추출해 저장한 자기소개를 조회한다.
+    @GetMapping("/resumes/{documentId}/versions/{versionId}/text")
+    public ApiResponse<String> resumeText(
+            @AuthenticationPrincipal LoginUser user,
+            @PathVariable("documentId") Long documentId,
+            @PathVariable("versionId") Long versionId) {
+        return ApiResponse.ok(
+                feedbackService.resumeText(user.userId(), documentId, versionId));
+    }
+
+    // 선택한 공고의 요건을 기준으로 이력서 속 자기소개를 첨삭한다.
+    @PostMapping("/resumes/{documentId}/versions/{versionId}/feedback")
+    public ApiResponse<ResumeFeedback> resumeFeedback(
+            @AuthenticationPrincipal LoginUser user,
+            @PathVariable("documentId") Long documentId,
+            @PathVariable("versionId") Long versionId,
+            @RequestParam("postingId") Long postingId) {
+        return ApiResponse.ok(
+                feedbackService.reviewResume(user.userId(), documentId, versionId, postingId));
     }
 }
