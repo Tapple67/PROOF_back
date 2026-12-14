@@ -14,7 +14,7 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
 /**
- * 경로별 접근 규칙 · JWT 필터 등록 · 비밀번호 암호화 (API 세부 명세 3-3)
+ * 경로별 접근 규칙 · JWT 필터 등록 · 소셜 로그인 · 비밀번호 암호화 (API 세부 명세 3-3)
  */
 @Configuration
 @EnableWebSecurity
@@ -23,7 +23,8 @@ public class SecurityConfig {
 
 	@Bean
 	SecurityFilterChain securityFilterChain(HttpSecurity http, JwtProvider jwtProvider,
-			RestAuthenticationEntryPoint entryPoint, RestAccessDeniedHandler accessDeniedHandler) throws Exception {
+			RestAuthenticationEntryPoint entryPoint, RestAccessDeniedHandler accessDeniedHandler,
+			SocialLoginHandler socialLoginHandler) throws Exception {
 		http
 				// 쿠키 세션을 쓰지 않으므로 CSRF 보호 · 세션 · 기본 로그인 화면을 끈다
 				.csrf(csrf -> csrf.disable())
@@ -44,6 +45,12 @@ public class SecurityConfig {
 				.exceptionHandling(e -> e
 						.authenticationEntryPoint(entryPoint)        // 401
 						.accessDeniedHandler(accessDeniedHandler))   // 403
+				// 소셜 로그인 — 주소를 /api/v1/auth 아래에 둬서 위의 permitAll과 프론트의 /api 프록시를 그대로 쓴다
+				.oauth2Login(oauth -> oauth
+						.authorizationEndpoint(a -> a.baseUri("/api/v1/auth/oauth2/authorize"))  // + /google → 구글로 보냄
+						.redirectionEndpoint(r -> r.baseUri("/api/v1/auth/oauth2/callback/*"))   // 구글이 돌려보내는 주소
+						.successHandler(socialLoginHandler)
+						.failureHandler(socialLoginHandler))
 				// @Component 없이 여기서 직접 만들어 Security에만 등록한다
 				.addFilterBefore(new JwtAuthenticationFilter(jwtProvider), UsernamePasswordAuthenticationFilter.class);
 		return http.build();
