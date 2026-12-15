@@ -92,6 +92,17 @@ class NtsBusinessClientTest {
 	}
 
 	@Test
+	@DisplayName("공동대표 \"홍길동 외 1명\" → 국세청에는 \"홍길동\"만 보낸다")
+	void otherRepresentatives() {
+		client(KEY).validate("123-45-67890", "홍길동 외 1명", OPEN_DATE);
+		assertThat(body.get()).contains("\"p_nm\":\"홍길동\"");
+
+		assertThat(NtsBusinessClient.firstRepresentative("홍길동외2인")).isEqualTo("홍길동");
+		assertThat(NtsBusinessClient.firstRepresentative(" 홍길동 외 12 명 ")).isEqualTo("홍길동");
+		assertThat(NtsBusinessClient.firstRepresentative("외길동")).isEqualTo("외길동");   // 이름 속 '외'는 그대로
+	}
+
+	@Test
 	@DisplayName("국세청 기록과 다름(valid 02) → INVALID")
 	void notMatched() {
 		responseBody = NOT_MATCHED;

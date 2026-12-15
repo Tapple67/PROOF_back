@@ -3,6 +3,7 @@ package com.proof.company.client;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.regex.Pattern;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -32,6 +33,8 @@ public class NtsBusinessClient {
 	private static final String VALID = "01";
 	/** b_stt_cd: 01 = 계속사업자, 02 = 휴업, 03 = 폐업 */
 	private static final String ACTIVE = "01";
+	/** 공동대표 등록증의 "홍길동 외 1명" — 국세청은 대표자 한 명의 이름만 받는다 */
+	private static final Pattern OTHER_REPRESENTATIVES = Pattern.compile("\\s*외\\s*\\d+\\s*[명인]\\s*$");
 
 	private final RestClient restClient;
 	private final String serviceKey;
@@ -69,7 +72,7 @@ public class NtsBusinessClient {
 		}
 
 		ValidateRequest body = new ValidateRequest(List.of(new Business(
-				businessRegNo.replace("-", ""), openDate.format(NTS_DATE), representativeName.trim())));
+				businessRegNo.replace("-", ""), openDate.format(NTS_DATE), firstRepresentative(representativeName))));
 
 		try {
 			ValidateResponse response = restClient.post()
@@ -84,6 +87,11 @@ public class NtsBusinessClient {
 			log.warn("국세청 진위확인 실패: {}", e.getClass().getSimpleName());
 			return NtsResult.UNAVAILABLE;
 		}
+	}
+
+	/** "홍길동 외 1명" → "홍길동" (뒤에 붙은 "외 N명 · 외 N인"만 뺀다) */
+	static String firstRepresentative(String representativeName) {
+		return OTHER_REPRESENTATIVES.matcher(representativeName.trim()).replaceFirst("");
 	}
 
 	private static NtsResult toResult(ValidateResponse response) {
