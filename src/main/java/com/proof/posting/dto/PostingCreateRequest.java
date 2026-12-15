@@ -13,12 +13,13 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.ToString;
 
-@Data 
-@Builder 
-@NoArgsConstructor 
-@AllArgsConstructor 
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
 public class PostingCreateRequest {
-    @NotBlank 
+
+    @NotBlank
     @Size(max = 200)
     private String title;
 
@@ -33,11 +34,11 @@ public class PostingCreateRequest {
     @Size(max = 500)
     private String keywords;
 
-    @NotBlank 
+    // 파일만 첨부한 공고는 등록 요청에서 본문을 생략할 수 있다.
     @ToString.Exclude
     private String description;
 
-    // 누른 버튼에 따라 임시 저장(DRAFT) 또는 공고 게시(OPEN)를 전달한다.
+    // 임시 저장(DRAFT) 또는 공고 게시(OPEN) 상태를 받는다.
     @NotNull
     private PostingStatus status;
 }
