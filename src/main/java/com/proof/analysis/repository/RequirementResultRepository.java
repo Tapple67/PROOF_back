@@ -36,4 +36,22 @@ public interface RequirementResultRepository extends JpaRepository<RequirementRe
         String getSourceType();
         String getEvidenceQuote();
     }
+
+    // 지원자들이 제출한 분석의 누락 요건을 함께 조회
+    @Query(value = """
+            SELECT rr.analysis_id AS "analysisId",
+                   r.content AS "content"
+            FROM requirement_results rr
+            JOIN requirements r ON r.id = rr.requirement_id
+            WHERE rr.analysis_id IN (:analysisIds)
+              AND rr.verdict = 'NOT_FOUND'
+            ORDER BY rr.analysis_id, rr.id
+            """, nativeQuery = true)
+    List<MissingRequirementRow> findMissingRequirements(
+            @Param("analysisIds") List<Long> analysisIds);
+
+    interface MissingRequirementRow {
+        Long getAnalysisId();
+        String getContent();
+    }
 }

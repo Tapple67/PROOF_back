@@ -3,6 +3,7 @@ package com.proof.application.repository;
 import java.util.List;
 import java.util.Optional;
 
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -30,10 +31,14 @@ public interface ApplicationRepository extends JpaRepository<Application, Long> 
             @Param("userId") Long userId,
             @Param("analysisId") Long analysisId);
 
-    // 자사 공고에 접수된 지원서 목록과 상세를 조회
-    List<Application> findAllByPosting_IdAndPosting_Company_Id(Long postingId, Long companyId);
+    // 자사 공고에 제출된 지원자 정보와 제출 당시 분석 결과를 함께 조회
+    @EntityGraph(attributePaths = {"user", "analysis"})
+    List<Application> findAllByPosting_IdAndPosting_Company_Id(
+            Long postingId, Long companyId);
 
-    Optional<Application> findByIdAndPosting_Company_Id(Long applicationId, Long companyId);
+    // 자사 공고에 접수된 지원서 상세 조회
+    Optional<Application> findByIdAndPosting_Company_Id(
+            Long applicationId, Long companyId);
 
     // 자사 공고에 접수된 지원서의 검토 상태만 변경
     @Modifying
@@ -46,7 +51,7 @@ public interface ApplicationRepository extends JpaRepository<Application, Long> 
               AND p.company_id = :companyId
             """, nativeQuery = true)
     int updateReviewStatus(
-            @Param("applicationId") Long applicationId, 
-            @Param("companyId") Long companyId, 
+            @Param("applicationId") Long applicationId,
+            @Param("companyId") Long companyId,
             @Param("status") String status);
 }

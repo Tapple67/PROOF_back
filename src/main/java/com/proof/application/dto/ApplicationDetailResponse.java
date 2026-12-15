@@ -1,5 +1,6 @@
 package com.proof.application.dto;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -18,7 +19,7 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor 
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public class ApplicationDetailResponse {
-    // 지원서 목록과 상세에서 공통으로 사용하는 정보
+     // 지원서 목록과 상세에서 공통으로 사용하는 정보
     private Long applicationId;
     private ApplicationStatus status;
     private LocalDateTime submittedAt;
@@ -31,9 +32,13 @@ public class ApplicationDetailResponse {
 
     // 제출 당시 분석 결과와 요건별 근거
     private Long analysisId;
+    private BigDecimal matchRate;
+    private Integer matched;
+    private Integer evaluated;
+    private List<String> notFound;
     private List<RequirementReview> requirementResults;
 
-    // 공고별 지원자 목록에 필요한 정보를 DTO로 변환
+    // 공고별 지원자 정보와 제출 당시 분석 결과를 DTO로 변환
     public static ApplicationDetailResponse summary(Application application) {
         return ApplicationDetailResponse.builder()
                 .applicationId(application.getId())
@@ -41,6 +46,9 @@ public class ApplicationDetailResponse {
                 .applicantName(application.getUser().getName())
                 .status(application.getStatus())
                 .submittedAt(application.getSubmittedAt())
+                .matchRate(application.getAnalysis().getMatchRate())
+                .matched(application.getAnalysis().getMatchedCount())
+                .evaluated(application.getAnalysis().getEvaluatedCount())
                 .build();
     }
 

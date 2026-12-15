@@ -72,7 +72,7 @@ public class ApplicationService {
         }
     }
 
-    // 자사 공고인지 확인한 뒤 해당 공고의 지원서 목록을 조회
+    // 자사 공고의 지원자 정보와 제출 당시 분석 결과 및 누락 요건 조회
     @Transactional(readOnly = true)
     public List<ApplicationDetailResponse> list(LoginUser me, Long postingId) {
         Long companyId = requireCompanyId(me);
@@ -91,10 +91,37 @@ public class ApplicationService {
                     List.of());
         }
 
-        return applicationRepository
-                .findAllByPosting_IdAndPosting_Company_Id(postingId, companyId)
-                .stream()
-                .map(ApplicationDetailResponse::summary)
+        List<Application> applications = applicationRepository
+                .findAllByPosting_IdAndPosting_Company_Id(postingId, companyId);
+
+        // 지원자가 없으면 빈 목록 반환
+        if (applications.isEmpty()) {
+            return List.of();
+        }
+
+        // 지원자들이 제출한 분석 ID 조회
+        List<Long> analysisIds = applications.stream()
+                .map(application -> application.getAnalysis().getId())
+                .toList();
+
+        // 분석 ID별 누락 요건 분류
+        Map<Long, List<String>> missingRequirements = new LinkedHashMap<>();
+
+        for (var row : requirementResultRepository.findMissingRequirements(analysisIds)) {
+            missingRequirements
+                    .computeIfAbsent(row.getAnalysisId(), id -> new ArrayList<>())
+                    .add(row.getContent());
+        }
+
+        // 지원자별 분석 결과와 누락 요건 반환
+        return applications.stream()
+                .map(application -> {
+                    ApplicationDetailResponse response = ApplicationDetailResponse.summary(application);
+
+                    response.setNotFound(missingRequirements.getOrDefault(application.getAnalysis().getId(), List.of()));
+
+                    return response;
+                })
                 .toList();
     }
 
@@ -138,8 +165,7 @@ public class ApplicationService {
 
     // 기업 담당자가 자사 공고에 접수된 지원서의 검토 상태를 변경
     @Transactional
-    public void updateStatus(
-            LoginUser me, Long applicationId, ApplicationStatusUpdateRequest request) {
+    public void updateStatus(LoginUser me, Long applicationId, ApplicationStatusUpdateRequest request) {
         Long companyId = requireCompanyId(me);
 
         int updated = applicationRepository.updateReviewStatus(
