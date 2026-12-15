@@ -19,6 +19,10 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 
+import com.proof.company.client.NtsBusinessClient;
+import com.proof.company.client.NtsResult;
+import com.proof.company.dto.BusinessVerifyRequest;
+import com.proof.company.dto.BusinessVerifyResponse;
 import com.proof.company.dto.CompanyRegisterRequest;
 import com.proof.company.dto.CompanyRegisterResponse;
 import com.proof.company.dto.CompanyResponse;
@@ -64,9 +68,11 @@ public class CompanyService {
 	private final UserRepository userRepository;
 	private final PasswordEncoder passwordEncoder;
 	private final FileStorage fileStorage;
+	private final NtsBusinessClient ntsBusinessClient;
 
 	/**
-	 * 기업 회원가입 — 회사(PENDING)와 담당자 계정(COMPANY · HR)을 함께 만든다.
+	 * 기업 회원가입 — 회사와 담당자 계정(COMPANY · HR)을 함께 만든다.
+	 * <p>국세청 진위확인: 일치하면 바로 승인(APPROVED), 불일치면 400, 국세청 장애면 승인 대기(PENDING).
 	 * <p>검사를 모두 끝낸 뒤 파일을 저장하고, DB 저장이 실패하면 저장한 파일을 지운다.
 	 */
 	@Transactional
@@ -94,20 +100,31 @@ public class CompanyService {
 			throw new ProofException(ErrorCode.BUSINESS_REG_NO_DUPLICATED);
 		}
 
-		// 5. 비밀번호 해시
+		// 5. 국세청 진위확인 — 화면에서 확인했어도 여기서 다시 한다 (화면을 거치지 않는 요청도 막기 위해)
+		NtsResult ntsResult = ntsBusinessClient.validate(
+				request.businessRegNo(), request.representativeName(), request.openDate());
+		if (ntsResult == NtsResult.INVALID) {
+			throw new ProofException(ErrorCode.BUSINESS_NOT_VERIFIED);
+		}
+
+		// 6. 비밀번호 해시
 		String passwordHash = passwordEncoder.encode(request.password());
 
-		// 6. 파일 저장 — 여기부터는 실패하면 되돌려야 한다
+		// 7. 파일 저장 — 여기부터는 실패하면 되돌려야 한다
 		String key = fileStorage.save(file, REG_CERT_DIR);
 
-		// 7. DB 저장 — saveAndFlush로 바로 써서 UNIQUE 충돌이 이 try 안에서 나게 한다
+		// 8. DB 저장 — saveAndFlush로 바로 써서 UNIQUE 충돌이 이 try 안에서 나게 한다
 		try {
-			Company company = companyRepository.saveAndFlush(
-					Company.createPending(companyName, request.businessRegNo(), industry, key));
+			Company company = Company.createPending(companyName, request.businessRegNo(), industry, key);
+			// 국세청 확인이 되면 바로 승인, 국세청 장애(UNAVAILABLE)면 승인 대기로 두고 관리자가 확인한다
+			if (ntsResult == NtsResult.VALID) {
+				company.approve();
+			}
+			companyRepository.saveAndFlush(company);
 			User user = userRepository.saveAndFlush(
 					User.createCompanyMember(email, passwordHash, name, company));
 
-			// 8. 응답
+			// 9. 응답
 			return CompanyRegisterResponse.from(user);
 		} catch (DataIntegrityViolationException e) {
 			// 4번 검사를 동시에 통과한 가입이 DB UNIQUE에 걸린 경우
@@ -117,6 +134,12 @@ public class CompanyService {
 			fileStorage.delete(key);
 			throw e;
 		}
+	}
+
+	/** 사업자 진위확인 (가입 화면의 "사업자 확인" 버튼) — DB는 보지 않고 국세청에만 물어본다 */
+	public BusinessVerifyResponse verify(BusinessVerifyRequest request) {
+		return new BusinessVerifyResponse(ntsBusinessClient.validate(
+				request.businessRegNo(), request.representativeName(), request.openDate()));
 	}
 
 	/**

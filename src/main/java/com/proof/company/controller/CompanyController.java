@@ -19,6 +19,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.proof.company.dto.BusinessVerifyRequest;
+import com.proof.company.dto.BusinessVerifyResponse;
 import com.proof.company.dto.CompanyRegisterRequest;
 import com.proof.company.dto.CompanyRegisterResponse;
 import com.proof.company.dto.CompanyResponse;
@@ -46,6 +48,15 @@ public class CompanyController {
 	@ResponseStatus(HttpStatus.CREATED)
 	public ApiResponse<CompanyRegisterResponse> register(@Valid @ModelAttribute CompanyRegisterRequest request) {
 		return ApiResponse.ok(companyService.register(request));
+	}
+
+	/**
+	 * 사업자 진위확인 — 가입 전에 국세청 기록과 맞는지 미리 본다
+	 * <p>로그인 전에 하므로 /api/v1/auth/** (permitAll) 아래에 둔다. 불일치도 200 (결과값으로 알려 줌)
+	 */
+	@PostMapping("/api/v1/auth/signup/company/verify")
+	public ApiResponse<BusinessVerifyResponse> verify(@Valid @RequestBody BusinessVerifyRequest request) {
+		return ApiResponse.ok(companyService.verify(request));
 	}
 
 	/**
