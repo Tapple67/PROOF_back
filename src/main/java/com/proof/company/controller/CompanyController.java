@@ -18,7 +18,9 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
+import com.proof.company.dto.BusinessOcrResponse;
 import com.proof.company.dto.BusinessVerifyRequest;
 import com.proof.company.dto.BusinessVerifyResponse;
 import com.proof.company.dto.CompanyRegisterRequest;
@@ -48,6 +50,15 @@ public class CompanyController {
 	@ResponseStatus(HttpStatus.CREATED)
 	public ApiResponse<CompanyRegisterResponse> register(@Valid @ModelAttribute CompanyRegisterRequest request) {
 		return ApiResponse.ok(companyService.register(request));
+	}
+
+	/**
+	 * 사업자등록증 읽기 — 파일을 고르면 회사명 · 사업자번호 · 대표자명 · 개업일자를 채워 준다 (AI가 읽음)
+	 * <p>로그인 전에 하므로 /api/v1/auth/** (permitAll) 아래에 둔다. 못 읽어도 200 (빈 값)
+	 */
+	@PostMapping(value = "/api/v1/auth/signup/company/ocr", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+	public ApiResponse<BusinessOcrResponse> readRegCert(@RequestParam(name = "regCertFile") MultipartFile regCertFile) {
+		return ApiResponse.ok(companyService.readRegCert(regCertFile));
 	}
 
 	/**

@@ -1,5 +1,7 @@
 package com.proof.company.service;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -19,8 +21,10 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 
+import com.proof.company.client.BusinessOcrClient;
 import com.proof.company.client.NtsBusinessClient;
 import com.proof.company.client.NtsResult;
+import com.proof.company.dto.BusinessOcrResponse;
 import com.proof.company.dto.BusinessVerifyRequest;
 import com.proof.company.dto.BusinessVerifyResponse;
 import com.proof.company.dto.CompanyRegisterRequest;
@@ -69,6 +73,7 @@ public class CompanyService {
 	private final PasswordEncoder passwordEncoder;
 	private final FileStorage fileStorage;
 	private final NtsBusinessClient ntsBusinessClient;
+	private final BusinessOcrClient businessOcrClient;
 
 	/**
 	 * 기업 회원가입 — 회사와 담당자 계정(COMPANY · HR)을 함께 만든다.
@@ -136,6 +141,20 @@ public class CompanyService {
 		}
 	}
 
+	/**
+	 * 사업자등록증 읽기 (가입 화면에서 파일을 고르면) — 회사명 · 사업자번호 · 대표자명 · 개업일자를 채워 준다
+	 * <p>파일은 저장하지 않는다. 가입할 때 같은 파일을 다시 받는다.
+	 */
+	public BusinessOcrResponse readRegCert(MultipartFile file) {
+		validateRegCertFile(file);
+		String ext = StringUtils.getFilenameExtension(file.getOriginalFilename()).toLowerCase(Locale.ROOT);
+		try {
+			return businessOcrClient.read(file.getBytes(), regCertMediaType(ext));
+		} catch (IOException e) {
+			throw new UncheckedIOException(e);
+		}
+	}
+
 	/** 사업자 진위확인 (가입 화면의 "사업자 확인" 버튼) — DB는 보지 않고 국세청에만 물어본다 */
 	public BusinessVerifyResponse verify(BusinessVerifyRequest request) {
 		return new BusinessVerifyResponse(ntsBusinessClient.validate(
@@ -200,14 +219,17 @@ public class CompanyService {
 		// 3. 확장자로 파일 종류 정하기 — 가입할 때 PDF · JPG · PNG만 받았다
 		String ext = StringUtils.getFilenameExtension(key);
 		ext = ext == null ? "" : ext.toLowerCase(Locale.ROOT);
-		MediaType mediaType = switch (ext) {
+		return new RegCertFile(resource, regCertMediaType(ext), "business_reg_cert_" + companyId + "." + ext);
+	}
+
+	/** 등록증 확장자 → 파일 종류 (가입할 때 PDF · JPG · PNG만 받는다) */
+	private static MediaType regCertMediaType(String ext) {
+		return switch (ext) {
 			case "pdf" -> MediaType.APPLICATION_PDF;
 			case "jpg", "jpeg" -> MediaType.IMAGE_JPEG;
 			case "png" -> MediaType.IMAGE_PNG;
 			default -> MediaType.APPLICATION_OCTET_STREAM;
 		};
-
-		return new RegCertFile(resource, mediaType, "business_reg_cert_" + companyId + "." + ext);
 	}
 
 	private static void validateRegCertFile(MultipartFile file) {
