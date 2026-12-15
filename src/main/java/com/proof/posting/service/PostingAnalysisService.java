@@ -49,7 +49,7 @@ public class PostingAnalysisService {
         this.pythonClient = pythonClient;
     }
 
-    public record PostingPublished(Long postingId, int postingVersion) {
+    public record PostingPublished(Long postingId, int postingVersion, boolean useOriginal) {
     }
 
     private record AnalysisSource(String fileKey) {
@@ -77,7 +77,7 @@ public class PostingAnalysisService {
             request.put("posting_version", event.postingVersion());
 
             // 첨부 공고는 같은 PC의 Python이 읽을 수 있는 절대 경로를 전달한다.
-            if (StringUtils.hasText(source.fileKey())) {
+            if (event.useOriginal() && StringUtils.hasText(source.fileKey())) {
                 String absolutePath = storage.read(source.fileKey())
                         .getFile()
                         .toPath()
