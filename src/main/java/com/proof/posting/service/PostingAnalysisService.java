@@ -1,17 +1,14 @@
 package com.proof.posting.service;
 
 import java.io.IOException;
-import java.net.http.HttpClient;
-import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.MediaType;
-import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -39,7 +36,7 @@ public class PostingAnalysisService {
             PostingRepository postingRepository,
             FileStorage storage,
             PlatformTransactionManager transactionManager,
-            @Value("${proof.python.base-url:http://127.0.0.1:8000}") String baseUrl) {
+            @Qualifier("pythonClient") RestClient pythonClient) {
         this.postingRepository = postingRepository;
         this.storage = storage;
 
@@ -49,20 +46,7 @@ public class PostingAnalysisService {
         this.lookupTransaction.setPropagationBehavior(
                 TransactionDefinition.PROPAGATION_REQUIRES_NEW);
 
-        // 기존 문서 분석과 같은 HTTP/1.1 방식으로 Python을 호출한다.
-        HttpClient httpClient = HttpClient.newBuilder()
-                .version(HttpClient.Version.HTTP_1_1)
-                .connectTimeout(Duration.ofSeconds(5))
-                .build();
-
-        JdkClientHttpRequestFactory requestFactory =
-                new JdkClientHttpRequestFactory(httpClient);
-        requestFactory.setReadTimeout(Duration.ofSeconds(120));
-
-        this.pythonClient = RestClient.builder()
-                .baseUrl(baseUrl)
-                .requestFactory(requestFactory)
-                .build();
+        this.pythonClient = pythonClient;
     }
 
     public record PostingPublished(Long postingId, int postingVersion) {

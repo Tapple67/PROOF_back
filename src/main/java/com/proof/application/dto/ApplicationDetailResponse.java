@@ -23,29 +23,33 @@ public class ApplicationDetailResponse {
     private ApplicationStatus status;
     private LocalDateTime submittedAt;
 
-    // 지원서 상세에서 사용하는 정보
+    // 공고 및 지원자 정보
     private Long postingId;
     private String postingTitle;
     private Long applicantId;
     private String applicantName;
+
+    // 제출 당시 분석 결과와 요건별 근거
     private Long analysisId;
     private List<RequirementReview> requirementResults;
 
+    // 공고별 지원자 목록에 필요한 정보를 DTO로 변환
     public static ApplicationDetailResponse summary(Application application) {
         return ApplicationDetailResponse.builder()
                 .applicationId(application.getId())
+                .applicantId(application.getUser().getId())
+                .applicantName(application.getUser().getName())
                 .status(application.getStatus())
                 .submittedAt(application.getSubmittedAt())
                 .build();
     }
 
+    // 지원서 상세에 필요한 공고 정보와 분석 ID를 추가
     public static ApplicationDetailResponse from(Application application) {
         ApplicationDetailResponse response = summary(application);
 
         response.setPostingId(application.getPosting().getId());
         response.setPostingTitle(application.getPosting().getTitle());
-        response.setApplicantId(application.getUser().getId());
-        response.setApplicantName(application.getUser().getName());
         response.setAnalysisId(application.getAnalysis().getId());
 
         return response;
@@ -62,7 +66,7 @@ public class ApplicationDetailResponse {
         private List<EvidenceItem> evidences;
     }
 
-    // 판정에 사용된 근거 한 건
+    // 요건별 근거 정보
     @Data
     @NoArgsConstructor
     @AllArgsConstructor
