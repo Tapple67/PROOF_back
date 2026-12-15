@@ -96,7 +96,8 @@ public class PostingService {
                         company, request, attachment.key(), attachment.name(), attachment.contentType());
 
         if (status == PostingStatus.OPEN) {
-            events.publishEvent(new PostingPublished(postingId, INITIAL_POSTING_VERSION));
+            events.publishEvent(new PostingPublished(
+                    postingId, INITIAL_POSTING_VERSION, attachment != null));
         }
         return postingId;
     }
@@ -195,6 +196,9 @@ public class PostingService {
         } else if (hasExistingAttachment && !StringUtils.hasText(request.getDescription())) {
             // 제목이나 마감일만 바꿀 때 기존 첨부에서 추출한 본문을 유지한다.
             request.setDescription(posting.getDescription());
+        } else if (sameText(posting.getDescription(), request.getDescription())) {
+            // 화면에서 앞뒤 공백만 제거된 본문은 바뀌지 않은 것으로 본다.
+            request.setDescription(posting.getDescription());
         }
 
         requirePostingContent(
@@ -213,11 +217,20 @@ public class PostingService {
                     attachment.key(), attachment.name(), attachment.contentType());
         }
 
-        // 최초 게시 또는 게시 중인 공고의 원본 교체 시 분석을 요청한다.
-        if (firstPublish || (requestedStatus == PostingStatus.OPEN && attachment != null)) {
-            events.publishEvent(new PostingPublished(postingId, updatedVersion));
+        // 최초 게시 또는 게시 중인 공고의 본문·원본이 바뀌면 분석을 요청한다.
+        if (requestedStatus == PostingStatus.OPEN && (firstPublish || contentChanged)) {
+            // 본문만 고친 경우에는 첨부 원본 대신 수정한 본문을 분석한다.
+            boolean useOriginal = attachment != null || (firstPublish && hasExistingAttachment);
+            events.publishEvent(new PostingPublished(postingId, updatedVersion, useOriginal));
         }
         return postingId;
+    }
+
+    // 앞뒤 공백과 줄바꿈 형식을 빼고 본문이 같은지 비교한다.
+    private static boolean sameText(String saved, String requested) {
+        return saved != null && requested != null
+                && saved.strip().replace("\r\n", "\n")
+                        .equals(requested.strip().replace("\r\n", "\n"));
     }
 
     private void requirePostingContent(String description, boolean hasAttachment) {
