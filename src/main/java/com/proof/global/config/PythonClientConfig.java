@@ -1,4 +1,4 @@
-package com.proof.global.common.config;
+package com.proof.global.config;
 
 import java.net.http.HttpClient;
 import java.time.Duration;
