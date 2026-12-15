@@ -33,6 +33,7 @@ public enum ErrorCode {
 
 	// 기업 회원가입
 	BUSINESS_REG_NO_DUPLICATED(HttpStatus.CONFLICT, "이미 등록된 사업자등록번호입니다."),
+	BUSINESS_NOT_VERIFIED(HttpStatus.BAD_REQUEST, "국세청 기록과 일치하지 않습니다. 사업자등록번호 · 대표자명 · 개업일자를 확인해 주세요."),
 	INVALID_FILE_TYPE(HttpStatus.BAD_REQUEST, "사업자등록증은 PDF · JPG · PNG 파일만 올릴 수 있습니다."),
 	FILE_TOO_LARGE(HttpStatus.PAYLOAD_TOO_LARGE, "파일은 10MB 이하만 올릴 수 있습니다."),
 
