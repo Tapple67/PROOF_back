@@ -1,8 +1,6 @@
 package com.proof.analysis.service;
 
 import java.math.BigDecimal;
-import java.net.http.HttpClient;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -13,10 +11,9 @@ import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.MediaType;
-import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -58,31 +55,16 @@ public class AnalysisService {
             PostingService postingService,
             DocumentVersionRepository documentVersions,
             PlatformTransactionManager transactionManager,
-            @Value("${proof.python.base-url:http://127.0.0.1:8000}") String pythonBaseUrl) {
+            @Qualifier("pythonSearchClient") RestClient searchClient,
+            @Qualifier("pythonClient") RestClient matchClient) {
         this.postingService = postingService;
         this.documentVersions = documentVersions;
         this.readTransaction = new TransactionTemplate(transactionManager);
         this.readTransaction.setReadOnly(true);
 
-        HttpClient httpClient = HttpClient.newBuilder()
-                .version(HttpClient.Version.HTTP_1_1)
-                .connectTimeout(Duration.ofSeconds(5))
-                .build();
-
-        // 문단 검색과 Gemini 판정에 서로 다른 응답 대기 시간을 적용한다.
-        this.searchClient = buildClient(pythonBaseUrl, httpClient, Duration.ofSeconds(15));
-        this.matchClient = buildClient(pythonBaseUrl, httpClient, Duration.ofSeconds(120));
-    }
-
-    private static RestClient buildClient(
-            String baseUrl, HttpClient httpClient, Duration readTimeout) {
-        JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(httpClient);
-        factory.setReadTimeout(readTimeout);
-
-        return RestClient.builder()
-                .baseUrl(baseUrl)
-                .requestFactory(factory)
-                .build();
+        // 문단 검색(15초)과 Gemini 판정(120초)에 서로 다른 응답 대기 시간을 적용한다.
+        this.searchClient = searchClient;
+        this.matchClient = matchClient;
     }
 
     public AnalysisDetailResponse compare(Long userId, AnalysisCreateRequest request) {
