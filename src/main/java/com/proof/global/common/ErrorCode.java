@@ -24,6 +24,10 @@ public enum ErrorCode {
 	// 로그인
 	INVALID_CREDENTIALS(HttpStatus.UNAUTHORIZED, "이메일 또는 비밀번호가 올바르지 않습니다."),
 
+	// 소셜 로그인
+	SOCIAL_LOGIN_FAILED(HttpStatus.UNAUTHORIZED, "소셜 로그인에 실패했습니다. 다시 시도해 주세요."),
+	SOCIAL_EMAIL_REQUIRED(HttpStatus.BAD_REQUEST, "확인된 이메일이 없어 가입할 수 없습니다. 이메일 제공에 동의했는지 확인해 주세요."),
+
 	// 토큰 재발급
 	REFRESH_EXPIRED(HttpStatus.UNAUTHORIZED, "로그인이 만료되었습니다. 다시 로그인해 주세요."),
 
