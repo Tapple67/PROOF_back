@@ -31,6 +31,10 @@ public interface ApplicationRepository extends JpaRepository<Application, Long> 
             @Param("userId") Long userId,
             @Param("analysisId") Long analysisId);
 
+    // 로그인 회원이 제출한 지원서를 공고와 제출 당시 분석 결과까지 최근 제출 순으로 조회
+    @EntityGraph(attributePaths = {"posting", "analysis"})
+    List<Application> findAllByUser_IdOrderBySubmittedAtDescIdDesc(Long userId);
+
     // 자사 공고에 제출된 지원자 정보와 제출 당시 분석 결과를 함께 조회
     @EntityGraph(attributePaths = {"user", "analysis"})
     List<Application> findAllByPosting_IdAndPosting_Company_Id(

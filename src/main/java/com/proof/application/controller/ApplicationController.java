@@ -34,6 +34,12 @@ public class ApplicationController {
             @Valid @RequestBody ApplicationSubmitRequest request) {
         return ApiResponse.ok(applicationService.submit(me, postingId, request));
     }
+    // 로그인한 지원자 본인의 지원 내역 조회
+    @GetMapping("/my/applications")
+    public ApiResponse<List<ApplicationDetailResponse>> myList(
+            @AuthenticationPrincipal LoginUser me) {
+        return ApiResponse.ok(applicationService.myList(me));
+    }
     // 기업이 게시한 공고의 지원서 목록 조회
     @GetMapping("/postings/{postingId1}/applications")
     public ApiResponse<List<ApplicationDetailResponse>> list(

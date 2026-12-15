@@ -22,16 +22,16 @@ public class PostingDetailResponse {
     private Long id;
     private String title;
     private String orgName;
+    private String careerLevel;
+    private String location;
+    private LocalDateTime closeAt;
 
     // 공고 상세에서 사용하는 정보
     private String description;
     private String jobCategory;
-    private String careerLevel;
     private String employmentType;
-    private String location;
     private String keywords;
     private String sourceUrl;
-    private LocalDateTime closeAt;
     private Integer currentVersion;
     private List<RequirementResponse> requirements;
 
@@ -45,6 +45,9 @@ public class PostingDetailResponse {
                 .id(posting.getId())
                 .title(posting.getTitle())
                 .orgName(posting.getOrgName())
+                .careerLevel(posting.getCareerLevel())
+                .location(posting.getLocation())
+                .closeAt(posting.getCloseAt())
                 .hasOriginalFile(StringUtils.hasText(posting.getOriginalFileKey()))
                 .build();
     }
@@ -54,12 +57,9 @@ public class PostingDetailResponse {
         PostingDetailResponse response = from(posting);
         response.setDescription(posting.getDescription());
         response.setJobCategory(posting.getJobCategory());
-        response.setCareerLevel(posting.getCareerLevel());
         response.setEmploymentType(posting.getEmploymentType());
-        response.setLocation(posting.getLocation());
         response.setKeywords(posting.getKeywords());
         response.setSourceUrl(posting.getSourceUrl());
-        response.setCloseAt(posting.getCloseAt());
         response.setCurrentVersion(posting.getCurrentVersion());
         response.setRequirements(requirements);
         response.setOriginalFileName(posting.getOriginalFileName());

@@ -1,15 +1,20 @@
 package com.proof.application.service;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.proof.analysis.entity.Analysis;
+import com.proof.analysis.entity.AnalysisStatus;
+import com.proof.analysis.repository.AnalysisRepository;
 import com.proof.analysis.repository.RequirementResultRepository;
 import com.proof.application.dto.ApplicationDetailResponse;
 import com.proof.application.dto.ApplicationDetailResponse.EvidenceItem;
@@ -24,6 +29,7 @@ import com.proof.global.common.ErrorCode;
 import com.proof.global.common.ProofException;
 import com.proof.global.security.LoginUser;
 import com.proof.posting.entity.Posting;
+import com.proof.posting.entity.PostingStatus;
 import com.proof.posting.repository.PostingRepository;
 import com.proof.user.entity.User;
 import com.proof.user.repository.UserRepository;
@@ -36,6 +42,7 @@ public class ApplicationService {
     private final ApplicationRepository applicationRepository;
     private final UserRepository userRepository;
     private final PostingRepository postingRepository;
+    private final AnalysisRepository analysisRepository;
     private final RequirementResultRepository requirementResultRepository;
 
     // 본인의 해당 공고 분석으로 지원서를 제출하고 생성된 지원서 ID를 반환
@@ -47,6 +54,7 @@ public class ApplicationService {
                     ErrorCode.UNAUTHORIZED.getMessage(),
                     List.of());
         }
+        requireSubmittable(postingId, request.getAnalysisId());
 
         try {
             return applicationRepository
@@ -70,6 +78,53 @@ public class ApplicationService {
             }
             throw ex;
         }
+    }
+
+    // 지금 지원을 받는 공고인지, 현재 공고 내용으로 매칭률까지 계산된 분석인지 확인
+    private void requireSubmittable(Long postingId, Long analysisId) {
+        // 확인하는 동안 공고가 수정·숨김 처리되지 않게 행을 잠근다
+        Posting posting = postingRepository.findForUpdate(postingId)
+                .filter(item -> item.getStatus() == PostingStatus.OPEN)
+                .orElseThrow(() -> new ProofException(
+                        ErrorCode.NOT_FOUND, "지원할 수 있는 공고를 찾지 못했어요.", List.of()));
+
+        if (posting.getCloseAt() != null && posting.getCloseAt().isBefore(LocalDateTime.now())) {
+            throw new ProofException(ErrorCode.CONFLICT, "지원이 마감된 공고예요.", List.of());
+        }
+
+        // 본인 분석인지는 제출 쿼리에서 확인하므로 여기서는 찾은 분석의 상태만 본다
+        Analysis analysis = analysisRepository.findById(analysisId).orElse(null);
+        if (analysis == null) return;
+
+        if (!Objects.equals(analysis.getPostingVersion(), posting.getCurrentVersion())) {
+            throw new ProofException(
+                    ErrorCode.CONFLICT, "공고 내용이 바뀌었어요. 매칭률을 다시 계산해 주세요.", List.of());
+        }
+
+        if (analysis.getStatus() != AnalysisStatus.DONE
+                || analysis.getMatchRate() == null
+                || analysis.getEvaluatedCount() == null
+                || analysis.getEvaluatedCount() == 0) {
+            throw new ProofException(
+                    ErrorCode.CONFLICT, "매칭률 계산이 끝난 결과로만 지원할 수 있어요.", List.of());
+        }
+    }
+
+    // 로그인한 본인이 제출한 지원서만 최근 제출 순으로 조회 (숨김·마감된 공고도 지원 기록은 유지)
+    @Transactional(readOnly = true)
+    public List<ApplicationDetailResponse> myList(LoginUser me) {
+        if (me == null) {
+            throw new ProofException(
+                    ErrorCode.UNAUTHORIZED,
+                    ErrorCode.UNAUTHORIZED.getMessage(),
+                    List.of());
+        }
+
+        return applicationRepository
+                .findAllByUser_IdOrderBySubmittedAtDescIdDesc(me.userId())
+                .stream()
+                .map(ApplicationDetailResponse::mine)
+                .toList();
     }
 
     // 자사 공고의 지원자 정보와 제출 당시 분석 결과 및 누락 요건 조회

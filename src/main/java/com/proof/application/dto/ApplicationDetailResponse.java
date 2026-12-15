@@ -7,6 +7,8 @@ import java.util.List;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.proof.application.entity.Application;
 import com.proof.application.entity.ApplicationStatus;
+import com.proof.posting.entity.Posting;
+import com.proof.posting.entity.PostingStatus;
 
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -27,6 +29,8 @@ public class ApplicationDetailResponse {
     // 공고 및 지원자 정보
     private Long postingId;
     private String postingTitle;
+    private String orgName;
+    private PostingStatus postingStatus;
     private Long applicantId;
     private String applicantName;
 
@@ -44,6 +48,24 @@ public class ApplicationDetailResponse {
                 .applicationId(application.getId())
                 .applicantId(application.getUser().getId())
                 .applicantName(application.getUser().getName())
+                .status(application.getStatus())
+                .submittedAt(application.getSubmittedAt())
+                .matchRate(application.getAnalysis().getMatchRate())
+                .matched(application.getAnalysis().getMatchedCount())
+                .evaluated(application.getAnalysis().getEvaluatedCount())
+                .build();
+    }
+
+    // 지원자 본인의 지원 내역에 필요한 공고 정보와 제출 당시 매칭률을 DTO로 변환
+    public static ApplicationDetailResponse mine(Application application) {
+        Posting posting = application.getPosting();
+
+        return ApplicationDetailResponse.builder()
+                .applicationId(application.getId())
+                .postingId(posting.getId())
+                .postingTitle(posting.getTitle())
+                .orgName(posting.getOrgName())
+                .postingStatus(posting.getStatus())
                 .status(application.getStatus())
                 .submittedAt(application.getSubmittedAt())
                 .matchRate(application.getAnalysis().getMatchRate())

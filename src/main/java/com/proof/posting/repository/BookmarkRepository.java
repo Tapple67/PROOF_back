@@ -21,11 +21,14 @@ public interface BookmarkRepository extends JpaRepository<Bookmark, Long> {
             """, nativeQuery = true)
     void saveBookmark(@Param("userId") Long userId, @Param("postingId") Long postingId);
 
-    // 로그인 회원의 관심 공고 목록을 조회
+    // 로그인 회원의 관심 공고 중 게시 중인 공고만 최근 저장한 순서로 조회
     @Query("""
-            select b.posting
+            select p
             from Bookmark b
+            join b.posting p
             where b.user.id = :userId
+              and p.status = com.proof.posting.entity.PostingStatus.OPEN
+            order by b.createdAt desc, b.id desc
             """)
     List<Posting> findPostingsByUserId(@Param("userId") Long userId);
 
