@@ -51,9 +51,7 @@ public class PostingController {
     }
 
     // 승인된 기업의 공고 정보와 첨부 파일을 받아 등록한다.
-    @PostMapping(
-            value = "/company/postings",
-            consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PostMapping(value = "/company/postings", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ApiResponse<Long> createWithAttachment(
             @AuthenticationPrincipal LoginUser me,
             @Valid @RequestPart("posting") PostingCreateRequest request,
