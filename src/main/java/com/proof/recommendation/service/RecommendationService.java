@@ -1,8 +1,6 @@
 package com.proof.recommendation.service;
 
 import java.math.BigDecimal;
-import java.net.http.HttpClient;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -12,10 +10,9 @@ import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -50,26 +47,12 @@ public class RecommendationService {
             DocumentVersionRepository documentVersions,
             PostingRepository postings,
             PlatformTransactionManager transactionManager,
-            @Value("${proof.python.base-url:http://127.0.0.1:8000}") String pythonBaseUrl) {
+            @Qualifier("pythonClient") RestClient pythonClient) {
         this.documentVersions = documentVersions;
         this.postings = postings;
         this.readTransaction = new TransactionTemplate(transactionManager);
         this.readTransaction.setReadOnly(true);
-
-        // 기존 공고 분석과 같은 HTTP/1.1 방식으로 Python을 호출한다.
-        HttpClient httpClient = HttpClient.newBuilder()
-                .version(HttpClient.Version.HTTP_1_1)
-                .connectTimeout(Duration.ofSeconds(5))
-                .build();
-
-        JdkClientHttpRequestFactory requestFactory =
-                new JdkClientHttpRequestFactory(httpClient);
-        requestFactory.setReadTimeout(Duration.ofSeconds(120));
-
-        this.pythonClient = RestClient.builder()
-                .baseUrl(pythonBaseUrl)
-                .requestFactory(requestFactory)
-                .build();
+        this.pythonClient = pythonClient;
     }
 
     public RecommendationResponse recommend(Long userId, RecommendationRequest request) {

@@ -3,15 +3,12 @@ package com.proof.document.service;
 import com.proof.document.entity.ParseStatus;
 import com.proof.global.file.FileStorage;
 import java.io.IOException;
-import java.net.http.HttpClient;
-import java.time.Duration;
 import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.MediaType;
-import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -35,19 +32,11 @@ public class DocumentEmbeddingService {
             FileStorage storage,
             JdbcTemplate jdbcTemplate,
             PlatformTransactionManager transactionManager,
-            @Value("${proof.python.base-url:http://127.0.0.1:8000}") String baseUrl) {
+            @Qualifier("pythonClient") RestClient pythonClient) {
         this.storage = storage;
         this.jdbcTemplate = jdbcTemplate;
 
-        // FastAPI에 JSON 본문을 전달할 때 HTTP/1.1을 사용한다.
-        HttpClient httpClient = HttpClient.newBuilder()
-                .version(HttpClient.Version.HTTP_1_1)
-                .connectTimeout(Duration.ofSeconds(5))
-                .build();
-        JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(httpClient);
-        requestFactory.setReadTimeout(Duration.ofSeconds(120));
-
-        this.pythonClient = RestClient.builder().baseUrl(baseUrl).requestFactory(requestFactory).build();
+        this.pythonClient = pythonClient;
 
         // 문서 등록이 커밋된 뒤 추출 상태를 별도 트랜잭션에서 갱신한다.
         this.statusTransaction = new TransactionTemplate(transactionManager);

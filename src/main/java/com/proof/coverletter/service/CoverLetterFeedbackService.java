@@ -15,17 +15,14 @@ import com.proof.posting.dto.PostingDetailResponse;
 import com.proof.posting.dto.RequirementResponse;
 import com.proof.posting.entity.RequirementKind;
 import com.proof.posting.service.PostingService;
-import java.net.http.HttpClient;
-import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.MediaType;
-import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
@@ -48,31 +45,12 @@ public class CoverLetterFeedbackService {
             PostingService postings,
             DocumentRepository documents,
             DocumentVersionRepository versions,
-            @Value("${proof.python.base-url:http://127.0.0.1:8000}") String baseUrl,
-            @Value("${proof.python.internal-api-key:${INTERNAL_API_KEY:}}") String internalApiKey) {
+            @Qualifier("pythonClient") RestClient pythonClient) {
         this.coverLetters = coverLetters;
         this.postings = postings;
         this.documents = documents;
         this.versions = versions;
-
-        // 기존 Python 연동과 같은 HTTP/1.1 설정을 사용한다.
-        HttpClient httpClient = HttpClient.newBuilder()
-                .version(HttpClient.Version.HTTP_1_1)
-                .connectTimeout(Duration.ofSeconds(5))
-                .build();
-
-        JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(httpClient);
-        requestFactory.setReadTimeout(Duration.ofSeconds(120));
-
-        RestClient.Builder builder = RestClient.builder()
-                .baseUrl(baseUrl)
-                .requestFactory(requestFactory);
-
-        if (!internalApiKey.isBlank()) {
-            builder.defaultHeader("X-Internal-Key", internalApiKey);
-        }
-
-        this.pythonClient = builder.build();
+        this.pythonClient = pythonClient;
     }
 
     // 기존 작성 화면에서 저장한 자소서 문항을 첨삭한다.
