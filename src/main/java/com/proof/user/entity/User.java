@@ -32,8 +32,8 @@ public class User {
 	@Column(name = "email", nullable = false, length = 255)
 	private String email;
 
-	/** 비밀번호 해시(BCrypt) */
-	@Column(name = "password_hash", nullable = false, length = 255)
+	/** 비밀번호 해시(BCrypt) — 소셜로 가입한 회원은 null */
+	@Column(name = "password_hash", length = 255)
 	private String passwordHash;
 
 	/** 이름 */
@@ -69,6 +69,11 @@ public class User {
 		user.name = name;
 		user.role = UserRole.PERSONAL;    // 개인 가입은 항상 PERSONAL로 고정
 		return user;
+	}
+
+	/** 소셜 가입 — 비밀번호 없는 개인 회원 */
+	public static User createSocial(String email, String name) {
+		return createPersonal(email, null, name);
 	}
 
 	/** 기업 가입 신청자 계정 — 회사를 처음 등록한 사람은 인사 담당(HR) */

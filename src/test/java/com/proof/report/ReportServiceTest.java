@@ -132,7 +132,7 @@ class ReportServiceTest extends IntegrationTestSupport {
 
 	private long insertReport(long reporterId, String targetType, long targetId, String status, String createdAt) {
 		jdbc.update("INSERT INTO reports (reporter_id, target_type, target_id, reason, memo, status, created_at)"
-				+ " VALUES (?, ?, ?, '마감일 오기재', '본문에는 12월 10일 마감으로 적혀 있어요', ?, ?)",
+				+ " VALUES (?, ?, ?, '마감일 오기재', '본문에는 12월 10일 마감으로 적혀 있어요', ?, CAST(? AS TIMESTAMP))",
 				reporterId, targetType, targetId, status, createdAt);
 		return lastId();
 	}

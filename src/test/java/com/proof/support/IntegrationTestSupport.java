@@ -15,14 +15,14 @@ import com.proof.user.entity.UserRole;
 import jakarta.persistence.EntityManagerFactory;
 
 /**
- * DB 통합 테스트 공통 설정 — 모든 테스트가 같은 Spring 컨텍스트를 같이 쓴다 (schema.sql · 더미 3000세트를 한 번만 적재).
+ * DB 통합 테스트 공통 설정 — 모든 테스트가 같은 Spring 컨텍스트를 같이 쓴다 (pgSchema.sql · 더미 3000세트를 한 번만 적재).
  * <p>DB는 환경 변수 DB_URL · DB_USERNAME · DB_PASSWORD로 지정 (예: 임시 PostgreSQL jdbc:postgresql://127.0.0.1:5433/proof).
  * 각 테스트는 @Transactional이라 끝나면 저장한 데이터가 롤백된다.
  */
 @SpringBootTest(properties = {"spring.jpa.properties.hibernate.generate_statistics=true",
 		"jwt.secret=" + IntegrationTestSupport.TEST_JWT_SECRET,
 		// 테스트는 더미 데이터만 쓴다 (로컬 테스트 계정 · 승인 대기 기업이 건수 검사에 섞이지 않게)
-		"spring.sql.init.data-locations=classpath:db/dummy-data-3000.sql"})
+		"spring.sql.init.data-locations=classpath:db/dummy-data-3000-test.sql"})
 @AutoConfigureMockMvc
 @Transactional
 public abstract class IntegrationTestSupport {
@@ -52,7 +52,7 @@ public abstract class IntegrationTestSupport {
 	/** 테스트용 기업을 넣고 id를 돌려준다 */
 	protected long insertCompany(String name, String regNo, String status, String createdAt) {
 		jdbc.update("INSERT INTO companies (name, business_reg_no, industry, reg_cert_file_key, approval_status, created_at)"
-				+ " VALUES (?, ?, 'IT · 소프트웨어', 'companies/test/cert.pdf', ?, ?)", name, regNo, status, createdAt);
+				+ " VALUES (?, ?, 'IT · 소프트웨어', 'companies/test/cert.pdf', ?, CAST(? AS TIMESTAMP))", name, regNo, status, createdAt);
 		return lastId();
 	}
 
@@ -63,8 +63,9 @@ public abstract class IntegrationTestSupport {
 		return lastId();
 	}
 
+	/** 방금 INSERT로 만들어진 id (같은 트랜잭션 = 같은 연결이라 안전하다) */
 	protected long lastId() {
-		return jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+		return jdbc.queryForObject("SELECT LASTVAL()", Long.class);
 	}
 
 	/** Authorization 헤더 값 ("Bearer " + Access Token) */
