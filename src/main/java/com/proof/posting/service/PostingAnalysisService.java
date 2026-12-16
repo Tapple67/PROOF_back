@@ -9,6 +9,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.MediaType;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -18,6 +19,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestClient;
 
+import com.proof.global.config.AsyncConfig;
 import com.proof.global.file.FileStorage;
 import com.proof.posting.entity.PostingStatus;
 import com.proof.posting.repository.PostingRepository;
@@ -55,7 +57,8 @@ public class PostingAnalysisService {
     private record AnalysisSource(String fileKey) {
     }
 
-    // 게시가 확정된 뒤 Python에 공고 분석을 요청한다.
+    // 게시가 확정된 뒤 대기 큐에 넣고, 차례가 되면 Python에 공고 분석을 요청한다.
+    @Async(AsyncConfig.ANALYSIS_EXECUTOR)
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void analyzePosting(PostingPublished event) {
         try {

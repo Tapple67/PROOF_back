@@ -1,8 +1,12 @@
 package com.proof.coverletter.service;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.proof.coverletter.dto.CoverLetterDto.AnswerInput;
-import com.proof.coverletter.dto.CoverLetterDto.Detail;
+import com.fasterxml.jackson.annotation.JsonProperty;
+import com.proof.coverletter.dto.FeedbackResult;
+import com.proof.coverletter.dto.FeedbackResult.Edit;
+import com.proof.coverletter.dto.FeedbackResult.Guide;
+import com.proof.coverletter.entity.CoverLetterFeedback;
+import com.proof.coverletter.repository.CoverLetterFeedbackRepository;
 import com.proof.document.entity.DocType;
 import com.proof.document.entity.Document;
 import com.proof.document.entity.DocumentVersion;
@@ -14,16 +18,19 @@ import com.proof.global.common.ProofException;
 import com.proof.posting.dto.PostingDetailResponse;
 import com.proof.posting.dto.RequirementResponse;
 import com.proof.posting.entity.RequirementKind;
+import com.proof.posting.repository.PostingRepository;
 import com.proof.posting.service.PostingService;
+import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
@@ -32,52 +39,33 @@ public class CoverLetterFeedbackService {
 
     private static final Logger log = LoggerFactory.getLogger(CoverLetterFeedbackService.class);
     private static final int MAX_FEEDBACK_ANSWER_LENGTH = 5000;
-    private static final Set<String> FEEDBACK_TYPES = Set.of("missing", "supplement", "talent");
+    private static final String QUESTION_ID = "resume-intro";
 
-    private final CoverLetterService coverLetters;
+    private final CoverLetterFeedbackRepository feedbacks;
     private final PostingService postings;
+    private final PostingRepository postingRepository;
     private final DocumentRepository documents;
     private final DocumentVersionRepository versions;
     private final RestClient pythonClient;
+    private final TransactionTemplate saveTransaction;
 
     public CoverLetterFeedbackService(
-            CoverLetterService coverLetters,
+            CoverLetterFeedbackRepository feedbacks,
             PostingService postings,
+            PostingRepository postingRepository,
             DocumentRepository documents,
             DocumentVersionRepository versions,
-            @Qualifier("pythonClient") RestClient pythonClient) {
-        this.coverLetters = coverLetters;
+            @Qualifier("pythonClient") RestClient pythonClient,
+            PlatformTransactionManager transactionManager) {
+        this.feedbacks = feedbacks;
         this.postings = postings;
+        this.postingRepository = postingRepository;
         this.documents = documents;
         this.versions = versions;
         this.pythonClient = pythonClient;
-    }
 
-    // 기존 작성 화면에서 저장한 자소서 문항을 첨삭한다.
-    public Feedback review(Long userId, Long documentId, Long versionId, Integer questionNo) {
-        Detail detail = coverLetters.detail(userId, documentId, versionId);
-        AnswerInput answer = detail.answers().stream()
-                .filter(item -> questionNo.equals(item.questionNo()))
-                .findFirst()
-                .orElseThrow(() -> new ProofException(
-                        ErrorCode.NOT_FOUND, "선택한 버전에서 문항을 찾을 수 없어요."));
-
-        String answerText = answer.answer().strip();
-        if (answerText.isEmpty()) {
-            throw new ProofException(ErrorCode.VALIDATION_FAILED, "답변을 작성하고 저장해 주세요.");
-        }
-        validateAnswerLength(answerText);
-
-        Long postingId = detail.document().postingId();
-        if (postingId == null) {
-            throw new ProofException(ErrorCode.CONFLICT, "연결된 채용공고가 없어요.");
-        }
-
-        List<FeedbackItem> items = requestFeedback(
-                postingId, documentId, versionId,
-                "q" + questionNo, answer.question(), answerText, answer.charLimit());
-
-        return new Feedback(versionId, questionNo, items);
+        // 첨삭을 기다리는 동안 DB 트랜잭션을 잡지 않도록 저장할 때만 연다.
+        this.saveTransaction = new TransactionTemplate(transactionManager);
     }
 
     // 로그인한 사용자가 선택한 이력서 버전의 자기소개 원문을 읽는다.
@@ -106,16 +94,52 @@ public class CoverLetterFeedbackService {
         return text;
     }
 
-    // 이력서에 저장된 자기소개를 선택한 공고의 요건과 비교한다.
+    // 같은 이력서 버전과 현재 공고 버전으로 저장해 둔 첨삭 결과를 찾는다.
+    public ResumeFeedback savedFeedback(Long userId, Long documentId, Long versionId, Long postingId) {
+        if (!versions.existsByIdAndDocument_IdAndDocument_User_Id(versionId, documentId, userId)) {
+            throw new ProofException(ErrorCode.NOT_FOUND);
+        }
+
+        Integer postingVersion = postings.detail(postingId).getCurrentVersion();
+        return feedbacks.findByVersion_IdAndPosting_IdAndPostingVersion(versionId, postingId, postingVersion)
+                .map(feedback -> new ResumeFeedback(feedback.getCreatedAt(), false, feedback.getResult()))
+                .orElse(null);
+    }
+
+    // 이력서에 저장된 자기소개를 선택한 공고의 요건과 비교하고 결과를 저장한다.
     public ResumeFeedback reviewResume(Long userId, Long documentId, Long versionId, Long postingId) {
         String text = resumeText(userId, documentId, versionId);
         validateAnswerLength(text);
 
-        List<FeedbackItem> items = requestFeedback(
-                postingId, documentId, versionId,
-                "resume-intro", "이력서에 포함된 자기소개", text, null);
+        PostingDetailResponse posting = postings.detail(postingId);
+        FeedbackResult result = requestFeedback(posting, documentId, versionId, text);
 
-        return new ResumeFeedback(postingId, documentId, versionId, items);
+        return saveTransaction.execute(status ->
+                save(userId, documentId, versionId, posting, result));
+    }
+
+    private ResumeFeedback save(
+            Long userId, Long documentId, Long versionId,
+            PostingDetailResponse posting, FeedbackResult result) {
+        // 같은 첨삭을 동시에 요청해도 한 행만 남도록 자료를 잠그고 저장한다.
+        documents.findOwnedDocumentForUpdate(documentId, userId)
+                .orElseThrow(() -> new ProofException(ErrorCode.NOT_FOUND));
+
+        CoverLetterFeedback feedback = feedbacks
+                .findByVersion_IdAndPosting_IdAndPostingVersion(
+                        versionId, posting.getId(), posting.getCurrentVersion())
+                .orElseGet(() -> CoverLetterFeedback.create(
+                        versions.getReferenceById(versionId),
+                        postingRepository.getReferenceById(posting.getId()),
+                        posting.getCurrentVersion()));
+
+        // AI가 이번에 고칠 문장을 찾지 못했으면 전에 받은 추천 문장을 남긴다.
+        FeedbackResult previous = feedback.getResult();
+        boolean editsKept = result.edits().isEmpty() && previous != null && !previous.edits().isEmpty();
+
+        feedback.update(editsKept ? result.withEdits(previous.edits()) : result);
+        feedbacks.save(feedback);
+        return new ResumeFeedback(feedback.getCreatedAt(), editsKept, feedback.getResult());
     }
 
     private void validateAnswerLength(String text) {
@@ -125,11 +149,8 @@ public class CoverLetterFeedbackService {
         }
     }
 
-    // 자소서 문항과 이력서 자기소개는 기존 Python 첨삭 API를 공통으로 사용한다.
-    private List<FeedbackItem> requestFeedback(
-            Long postingId, Long documentId, Long versionId,
-            String questionId, String question, String answer, Integer charLimit) {
-        PostingDetailResponse posting = postings.detail(postingId);
+    private FeedbackResult requestFeedback(
+            PostingDetailResponse posting, Long documentId, Long versionId, String text) {
         List<RequirementResponse> requirements = posting.getRequirements();
         List<String> required = keywords(requirements, RequirementKind.REQUIRED);
         List<String> preferred = keywords(requirements, RequirementKind.PREFERRED);
@@ -148,10 +169,9 @@ public class CoverLetterFeedbackService {
         postingBody.put("talent_keywords", talent);
 
         Map<String, Object> questionBody = new LinkedHashMap<>();
-        questionBody.put("id", questionId);
-        questionBody.put("question", question);
-        questionBody.put("answer", answer);
-        questionBody.put("char_limit", charLimit);
+        questionBody.put("id", QUESTION_ID);
+        questionBody.put("question", "이력서에 포함된 자기소개");
+        questionBody.put("answer", text);
 
         PythonResponse response;
         try {
@@ -176,18 +196,34 @@ public class CoverLetterFeedbackService {
         }
 
         PythonResult result = response.results().stream()
-                .filter(item -> questionId.equals(item.id()))
+                .filter(item -> QUESTION_ID.equals(item.id()))
                 .findFirst()
                 .orElseThrow(() -> new ProofException(
                         ErrorCode.INTERNAL_ERROR, "요청한 본문의 첨삭 결과를 찾지 못했어요."));
 
-        if (result.reasons() == null) {
+        if (result.suggestions() == null || result.requirements() == null) {
             throw new ProofException(ErrorCode.INTERNAL_ERROR, "첨삭 결과에 보완점 목록이 없어요.");
         }
 
-        return result.reasons().stream()
-                .filter(item -> item.type() != null && FEEDBACK_TYPES.contains(item.type()))
-                .toList();
+        return new FeedbackResult(
+                result.suggestions().stream()
+                        .map(CoverLetterFeedbackService::edit)
+                        .toList(),
+                result.requirements().stream()
+                        .filter(item -> "NEEDS_WORK".equals(item.verdict()))
+                        .map(item -> new Guide(item.kind(), item.keyword(), item.feedback()))
+                        .toList(),
+                result.requirements().stream()
+                        .filter(item -> "REQUIRED".equals(item.kind()) && "MISSING".equals(item.verdict()))
+                        .map(PythonRequirement::keyword)
+                        .toList());
+    }
+
+    private static Edit edit(PythonSuggestion suggestion) {
+        String type = "TALENT".equals(suggestion.reasonType()) ? "talent" : "supplement";
+        String source = suggestion.evidenceSource() == null ? "지원자 원문" : suggestion.evidenceSource();
+        return new Edit(type, suggestion.title(), "근거: " + source,
+                suggestion.beforeText(), suggestion.afterText());
     }
 
     private static List<String> keywords(
@@ -204,17 +240,24 @@ public class CoverLetterFeedbackService {
                 .toList();
     }
 
-    public record Feedback(Long versionId, Integer questionNo, List<FeedbackItem> items) {}
-
-    public record ResumeFeedback(
-            Long postingId, Long documentId, Long versionId, List<FeedbackItem> items) {}
-
-    @JsonIgnoreProperties(ignoreUnknown = true)
-    public record FeedbackItem(String type, String title, String description) {}
+    // editsKept는 이번에 새 추천 문장이 없어 전에 받은 문장을 그대로 보여 준다는 뜻이다.
+    public record ResumeFeedback(LocalDateTime createdAt, boolean editsKept, FeedbackResult result) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     private record PythonResponse(List<PythonResult> results) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
-    private record PythonResult(String id, List<FeedbackItem> reasons) {}
+    private record PythonResult(
+            String id, List<PythonSuggestion> suggestions, List<PythonRequirement> requirements) {}
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    private record PythonSuggestion(
+            @JsonProperty("reason_type") String reasonType,
+            String title,
+            @JsonProperty("before_text") String beforeText,
+            @JsonProperty("after_text") String afterText,
+            @JsonProperty("evidence_source") String evidenceSource) {}
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    private record PythonRequirement(String kind, String keyword, String verdict, String feedback) {}
 }

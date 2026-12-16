@@ -1,6 +1,7 @@
 package com.proof.document.service;
 
 import com.proof.document.entity.ParseStatus;
+import com.proof.global.config.AsyncConfig;
 import com.proof.global.file.FileStorage;
 import java.io.IOException;
 import java.util.Map;
@@ -10,6 +11,7 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -46,7 +48,8 @@ public class DocumentEmbeddingService {
     // 저장된 PDF 또는 README의 문서 버전 ID와 파일 저장 키를 전달한다.
     public record DocumentVersionSaved(Long versionId, String storageKey) {}
 
-    // 문서 버전이 DB에 커밋된 뒤 Python에 임베딩을 요청한다.
+    // 문서 버전이 DB에 커밋된 뒤 대기 큐에 넣고, 차례가 되면 Python에 임베딩을 요청한다.
+    @Async(AsyncConfig.ANALYSIS_EXECUTOR)
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void embedDocument(DocumentVersionSaved event) {
         ParseStatus status;
