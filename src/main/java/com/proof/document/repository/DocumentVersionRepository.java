@@ -13,6 +13,8 @@ public interface DocumentVersionRepository extends JpaRepository<DocumentVersion
     Optional<DocumentVersion> findByIdAndDocument_IdAndDocument_User_Id(
             Long id, Long documentId, Long userId);
 
+    boolean existsByIdAndDocument_IdAndDocument_User_Id(Long id, Long documentId, Long userId);
+
     @Query("""
             select v from DocumentVersion v where v.document.user.id = :userId
             and v.versionNo = (select max(v2.versionNo) from DocumentVersion v2 where v2.document = v.document)

@@ -26,10 +26,10 @@ public class RevisionSuggestion {
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
 	private Long id;
 
-	/** 대상 문항 */
+	/** 대상 첨삭 */
 	@ManyToOne(fetch = FetchType.LAZY, optional = false)
 	@JoinColumn(name = "answer_id", nullable = false)
-	private CoverLetterAnswer answer;
+	private CoverLetterFeedback feedback;
 
 	/** 첨삭 기준이 된 분석 (공고 요건·근거) */
 	@ManyToOne(fetch = FetchType.LAZY, optional = false)

@@ -52,12 +52,6 @@ public class Document {
         return document;
     }
 
-    public static Document createCoverLetter(User user, String title, Posting posting) {
-        Document document = create(user, title, DocType.COVER_LETTER);
-        document.posting = Objects.requireNonNull(posting);
-        return document;
-    }
-
     public void rename(String title) {
         this.title = title;
     }

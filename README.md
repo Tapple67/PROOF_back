@@ -116,7 +116,7 @@
 | 공고 | `postings`, `requirements`, `bookmarks` |
 | 자료·경험 | `documents`, `document_versions`, `chunks`, `experience_spaces` |
 | 분석 | `recommendations`, `analyses`, `requirement_results`, `evidences` |
-| 자기소개서 | `cover_letter_answers`, `revision_suggestions` |
+| 자기소개서 | `cover_letter_feedbacks`, `revision_suggestions` |
 | 지원·운영 | `applications`, `reports`, `push_tokens` |
 
 <br>

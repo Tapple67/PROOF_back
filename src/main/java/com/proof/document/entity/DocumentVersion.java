@@ -60,17 +60,6 @@ public class DocumentVersion {
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
-    public static DocumentVersion createCoverLetter(Document document, int versionNo) {
-        if (document.getDocType() != DocType.COVER_LETTER || versionNo < 1) {
-            throw new IllegalArgumentException("올바르지 않은 자기소개서 버전입니다.");
-        }
-
-        DocumentVersion version = new DocumentVersion();
-        version.document = document;
-        version.versionNo = versionNo;
-        return version;
-    }
-
     public static DocumentVersion createPdf(
             Document document, int versionNo, String fileName, String storageKey) {
         if (document.getDocType() != DocType.RESUME
