@@ -1,5 +1,6 @@
 package com.proof.posting.repository;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -74,9 +75,18 @@ public interface PostingRepository extends JpaRepository<Posting, Long> {
             @Param("fileName") String fileName,
             @Param("fileContentType") String fileContentType);
 
-    // 공개 공고 목록과 상세를 조회할 때 게시 상태를 확인한다.
-    List<Posting> findAllByStatus(PostingStatus status);
+    // 게시 중이면서 마감일이 지나지 않은 공고 목록을 조회한다.
+    @Query("""
+            SELECT p
+            FROM Posting p
+            WHERE p.status = :status
+              AND (p.closeAt IS NULL OR p.closeAt > :now)
+            """)
+    List<Posting> findOpenPostings(
+            @Param("status") PostingStatus status,
+            @Param("now") LocalDateTime now);
 
+    // 게시 상태를 기준으로 공고 상세를 조회한다.
     Optional<Posting> findByIdAndStatus(Long id, PostingStatus status);
 
     // 소속 기업의 공고를 상태에 관계없이 최신 등록순으로 조회한다.
@@ -96,8 +106,7 @@ public interface PostingRepository extends JpaRepository<Posting, Long> {
             Long companyId,
             PostingUpdateRequest request,
             String status) {
-        updateOwnedPostingWithOriginal(
-                postingId, companyId, request, status, null, null, null);
+        updateOwnedPostingWithOriginal(postingId, companyId, request, status, null, null, null);
     }
 
     // 본문이나 원본 파일이 달라질 때 공고 버전을 올린다.

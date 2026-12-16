@@ -105,7 +105,7 @@ public class PostingService {
     // 개인 화면에 게시 중인 공고 목록을 반환한다.
     @Transactional(readOnly = true)
     public List<PostingDetailResponse> list() {
-        return postingRepository.findAllByStatus(PostingStatus.OPEN)
+        return postingRepository.findOpenPostings(PostingStatus.OPEN, LocalDateTime.now())
                 .stream()
                 .map(PostingDetailResponse::from)
                 .toList();
