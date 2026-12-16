@@ -29,6 +29,15 @@ public class PostingCreateRequest {
     @Size(max = 20)
     private String careerLevel;
 
+    @Size(max = 20)
+    private String employmentType;
+
+    @Size(max = 100)
+    private String location;
+
+    @Size(max = 500)
+    private String sourceUrl;
+
     private LocalDateTime closeAt;
 
     @Size(max = 500)

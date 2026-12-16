@@ -21,7 +21,7 @@ import jakarta.persistence.LockModeType;
 
 public interface PostingRepository extends JpaRepository<Posting, Long> {
 
-    // 기존 텍스트 공고 등록에서도 같은 INSERT를 사용한다.
+     // 기존 텍스트 공고 등록에서도 같은 INSERT를 사용한다.
     @Transactional
     default Long insertManual(Company company, PostingCreateRequest request) {
         return insertManual(company, request, null, null, null);
@@ -50,11 +50,13 @@ public interface PostingRepository extends JpaRepository<Posting, Long> {
             WITH inserted AS (
                 INSERT INTO postings (
                     company_id, org_name, title, job_category, career_level,
+                    employment_type, location, source_url,
                     close_at, keywords, description, status,
                     original_file_key, original_file_name, original_file_content_type
                 ) VALUES (
                     :companyId, :orgName, :#{#request.title},
                     :#{#request.jobCategory}, :#{#request.careerLevel},
+                    :#{#request.employmentType}, :#{#request.location}, :#{#request.sourceUrl},
                     :#{#request.closeAt}, :#{#request.keywords},
                     :#{#request.description}, :status,
                     :fileKey, :fileName, :fileContentType
@@ -111,6 +113,9 @@ public interface PostingRepository extends JpaRepository<Posting, Long> {
                 title = :#{#request.title},
                 job_category = :#{#request.jobCategory},
                 career_level = :#{#request.careerLevel},
+                employment_type = :#{#request.employmentType},
+                location = :#{#request.location},
+                source_url = :#{#request.sourceUrl},
                 close_at = :#{#request.closeAt},
                 keywords = :#{#request.keywords},
                 description = :#{#request.description},
@@ -131,6 +136,5 @@ public interface PostingRepository extends JpaRepository<Posting, Long> {
             @Param("fileContentType") String fileContentType);
 
     // 수집처와 외부 공고 ID로 이미 수집된 공고를 찾는다.
-    Optional<Posting> findByCollectSourceAndExternalId(
-            CollectSource collectSource, String externalId);
+    Optional<Posting> findByCollectSourceAndExternalId(CollectSource collectSource, String externalId);
 }
