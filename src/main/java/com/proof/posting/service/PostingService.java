@@ -10,6 +10,9 @@ import java.util.Objects;
 
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -102,13 +105,21 @@ public class PostingService {
         return postingId;
     }
 
-    // 개인 화면에 게시 중인 공고 목록을 반환한다.
+    // 개인 화면에 게시 중이면서 마감되지 않은 공고를 페이지별로 반환한다.
     @Transactional(readOnly = true)
-    public List<PostingDetailResponse> list() {
-        return postingRepository.findAllByStatus(PostingStatus.OPEN)
-                .stream()
-                .map(PostingDetailResponse::from)
-                .toList();
+    public Page<PostingDetailResponse> list(int page, int size) {
+        if (page < 0 || size < 1 || size > 100) {
+            throw new ProofException(
+                    ErrorCode.VALIDATION_FAILED,
+                    "페이지 번호는 0 이상, 조회 개수는 1~100으로 입력해 주세요.");
+        }
+
+        PageRequest pageable = PageRequest.of(
+                page, size, Sort.by(Sort.Direction.DESC, "createdAt", "id"));
+
+        return postingRepository.findOpenPostings(
+                        PostingStatus.OPEN, LocalDateTime.now(), pageable)
+                .map(PostingDetailResponse::from);
     }
 
     // 게시 중인 공고의 본문과 현재 버전 요건을 반환한다.

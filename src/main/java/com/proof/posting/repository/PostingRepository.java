@@ -1,8 +1,11 @@
 package com.proof.posting.repository;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
@@ -21,7 +24,7 @@ import jakarta.persistence.LockModeType;
 
 public interface PostingRepository extends JpaRepository<Posting, Long> {
 
-    // 기존 텍스트 공고 등록에서도 같은 INSERT를 사용한다.
+     // 기존 텍스트 공고 등록에서도 같은 INSERT를 사용한다.
     @Transactional
     default Long insertManual(Company company, PostingCreateRequest request) {
         return insertManual(company, request, null, null, null);
@@ -50,11 +53,13 @@ public interface PostingRepository extends JpaRepository<Posting, Long> {
             WITH inserted AS (
                 INSERT INTO postings (
                     company_id, org_name, title, job_category, career_level,
+                    employment_type, location, source_url,
                     close_at, keywords, description, status,
                     original_file_key, original_file_name, original_file_content_type
                 ) VALUES (
                     :companyId, :orgName, :#{#request.title},
                     :#{#request.jobCategory}, :#{#request.careerLevel},
+                    :#{#request.employmentType}, :#{#request.location}, :#{#request.sourceUrl},
                     :#{#request.closeAt}, :#{#request.keywords},
                     :#{#request.description}, :status,
                     :fileKey, :fileName, :fileContentType
@@ -72,9 +77,19 @@ public interface PostingRepository extends JpaRepository<Posting, Long> {
             @Param("fileName") String fileName,
             @Param("fileContentType") String fileContentType);
 
-    // 공개 공고 목록과 상세를 조회할 때 게시 상태를 확인한다.
-    List<Posting> findAllByStatus(PostingStatus status);
+    // 게시 중이면서 마감되지 않은 공고를 페이지별로 조회한다.
+    @Query("""
+            SELECT p
+            FROM Posting p
+            WHERE p.status = :status
+              AND (p.closeAt IS NULL OR p.closeAt > :now)
+            """)
+    Page<Posting> findOpenPostings(
+            @Param("status") PostingStatus status,
+            @Param("now") LocalDateTime now,
+            Pageable pageable);
 
+    // 게시 상태를 기준으로 공고 상세를 조회한다.
     Optional<Posting> findByIdAndStatus(Long id, PostingStatus status);
 
     // 소속 기업의 공고를 상태에 관계없이 최신 등록순으로 조회한다.
@@ -94,8 +109,7 @@ public interface PostingRepository extends JpaRepository<Posting, Long> {
             Long companyId,
             PostingUpdateRequest request,
             String status) {
-        updateOwnedPostingWithOriginal(
-                postingId, companyId, request, status, null, null, null);
+        updateOwnedPostingWithOriginal(postingId, companyId, request, status, null, null, null);
     }
 
     // 본문이나 원본 파일이 달라질 때 공고 버전을 올린다.
@@ -111,6 +125,9 @@ public interface PostingRepository extends JpaRepository<Posting, Long> {
                 title = :#{#request.title},
                 job_category = :#{#request.jobCategory},
                 career_level = :#{#request.careerLevel},
+                employment_type = :#{#request.employmentType},
+                location = :#{#request.location},
+                source_url = :#{#request.sourceUrl},
                 close_at = :#{#request.closeAt},
                 keywords = :#{#request.keywords},
                 description = :#{#request.description},
@@ -131,6 +148,5 @@ public interface PostingRepository extends JpaRepository<Posting, Long> {
             @Param("fileContentType") String fileContentType);
 
     // 수집처와 외부 공고 ID로 이미 수집된 공고를 찾는다.
-    Optional<Posting> findByCollectSourceAndExternalId(
-            CollectSource collectSource, String externalId);
+    Optional<Posting> findByCollectSourceAndExternalId(CollectSource collectSource, String externalId);
 }
