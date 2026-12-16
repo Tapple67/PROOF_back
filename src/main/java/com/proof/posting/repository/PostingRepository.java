@@ -4,6 +4,8 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
@@ -75,16 +77,17 @@ public interface PostingRepository extends JpaRepository<Posting, Long> {
             @Param("fileName") String fileName,
             @Param("fileContentType") String fileContentType);
 
-    // 게시 중이면서 마감일이 지나지 않은 공고 목록을 조회한다.
+    // 게시 중이면서 마감되지 않은 공고를 페이지별로 조회한다.
     @Query("""
             SELECT p
             FROM Posting p
             WHERE p.status = :status
               AND (p.closeAt IS NULL OR p.closeAt > :now)
             """)
-    List<Posting> findOpenPostings(
+    Page<Posting> findOpenPostings(
             @Param("status") PostingStatus status,
-            @Param("now") LocalDateTime now);
+            @Param("now") LocalDateTime now,
+            Pageable pageable);
 
     // 게시 상태를 기준으로 공고 상세를 조회한다.
     Optional<Posting> findByIdAndStatus(Long id, PostingStatus status);
