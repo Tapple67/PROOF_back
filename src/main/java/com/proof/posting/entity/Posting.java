@@ -102,6 +102,12 @@ public class Posting {
     @Column(name = "status", nullable = false, length = 20)
     private PostingStatus status = PostingStatus.DRAFT;
 
+    /** 현재 버전의 AI 요건 분석 상태. 분석을 요청한 적 없으면 NULL이다. */
+    @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    @Column(name = "analysis_status", length = 20)
+    private PostingAnalysisStatus analysisStatus;
+
     /** 등록·수집 일시 */
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)

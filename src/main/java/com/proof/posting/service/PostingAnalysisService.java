@@ -21,6 +21,7 @@ import org.springframework.web.client.RestClient;
 
 import com.proof.global.config.AsyncConfig;
 import com.proof.global.file.FileStorage;
+import com.proof.posting.entity.PostingAnalysisStatus;
 import com.proof.posting.entity.PostingStatus;
 import com.proof.posting.repository.PostingRepository;
 
@@ -32,6 +33,7 @@ public class PostingAnalysisService {
     private final PostingRepository postingRepository;
     private final FileStorage storage;
     private final TransactionTemplate lookupTransaction;
+    private final TransactionTemplate statusTransaction;
     private final RestClient pythonClient;
 
     public PostingAnalysisService(
@@ -46,6 +48,11 @@ public class PostingAnalysisService {
         this.lookupTransaction = new TransactionTemplate(transactionManager);
         this.lookupTransaction.setReadOnly(true);
         this.lookupTransaction.setPropagationBehavior(
+                TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+
+        // 분석이 끝난 뒤 결과 상태를 별도 트랜잭션에서 저장한다.
+        this.statusTransaction = new TransactionTemplate(transactionManager);
+        this.statusTransaction.setPropagationBehavior(
                 TransactionDefinition.PROPAGATION_REQUIRES_NEW);
 
         this.pythonClient = pythonClient;
@@ -101,14 +108,26 @@ public class PostingAnalysisService {
                     || result.get("요건수") == null) {
                 log.warn("공고 분석 응답 확인 필요: postingId={}, version={}",
                         event.postingId(), event.postingVersion());
+                finish(event, PostingAnalysisStatus.FAILED);
                 return;
             }
+
+            // 요건을 하나도 찾지 못하면 매칭률을 계산할 수 없어 실패로 본다.
+            finish(event, result.get("요건수") > 0
+                    ? PostingAnalysisStatus.DONE : PostingAnalysisStatus.FAILED);
 
             log.info("공고 요건 추출 완료: postingId={}, version={}, requirements={}",
                     event.postingId(), event.postingVersion(), result.get("요건수"));
         } catch (IOException | RuntimeException exception) {
             log.warn("공고 요건 추출 요청 실패: postingId={}, version={}",
                     event.postingId(), event.postingVersion(), exception);
+            finish(event, PostingAnalysisStatus.FAILED);
         }
+    }
+
+    private void finish(PostingPublished event, PostingAnalysisStatus status) {
+        statusTransaction.executeWithoutResult(transaction ->
+                postingRepository.finishAnalysis(
+                        event.postingId(), event.postingVersion(), status));
     }
 }

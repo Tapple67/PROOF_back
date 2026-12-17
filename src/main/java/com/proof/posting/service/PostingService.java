@@ -6,7 +6,10 @@ import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -20,6 +23,8 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 
+import com.proof.application.repository.ApplicationRepository;
+import com.proof.application.repository.ApplicationRepository.ApplicantCount;
 import com.proof.company.entity.Company;
 import com.proof.global.common.ApiResponse;
 import com.proof.global.common.ErrorCode;
@@ -33,6 +38,7 @@ import com.proof.posting.dto.RequirementResponse;
 import com.proof.posting.dto.WorkPostingData;
 import com.proof.posting.entity.CollectSource;
 import com.proof.posting.entity.Posting;
+import com.proof.posting.entity.PostingAnalysisStatus;
 import com.proof.posting.entity.PostingStatus;
 import com.proof.posting.repository.PostingRepository;
 import com.proof.posting.repository.RequirementRepository;
@@ -53,6 +59,7 @@ public class PostingService {
     private final PostingRepository postingRepository;
     private final UserRepository userRepository;
     private final RequirementRepository requirementRepository;
+    private final ApplicationRepository applicationRepository;
     private final ApplicationEventPublisher events;
     private final FileStorage storage;
 
@@ -60,7 +67,14 @@ public class PostingService {
             Long id,
             String title,
             PostingStatus status,
-            LocalDateTime closeAt) {
+            PostingAnalysisStatus analysisStatus,
+            LocalDateTime closeAt,
+            String jobCategory,
+            String careerLevel,
+            String employmentType,
+            String location,
+            long applicantCount,
+            long newApplicantCount) {
     }
 
     public record CompanyPostingDetail(
@@ -99,8 +113,7 @@ public class PostingService {
                         company, request, attachment.key(), attachment.name(), attachment.contentType());
 
         if (status == PostingStatus.OPEN) {
-            events.publishEvent(new PostingPublished(
-                    postingId, INITIAL_POSTING_VERSION, attachment != null));
+            requestAnalysis(postingId, INITIAL_POSTING_VERSION, attachment != null);
         }
         return postingId;
     }
@@ -138,14 +151,31 @@ public class PostingService {
     public List<CompanyPostingSummary> listForCompany(LoginUser me) {
         Company company = requireCompany(me);
 
+        Map<Long, ApplicantCount> applicants = applicationRepository
+                .countApplicantsByPosting(company.getId())
+                .stream()
+                .collect(Collectors.toMap(ApplicantCount::getPostingId, Function.identity()));
+
         return postingRepository.findAllByCompany_IdOrderByIdDesc(company.getId())
                 .stream()
-                .map(posting -> new CompanyPostingSummary(
-                        posting.getId(),
-                        posting.getTitle(),
-                        posting.getStatus(),
-                        posting.getCloseAt()))
+                .map(posting -> toSummary(posting, applicants.get(posting.getId())))
                 .toList();
+    }
+
+    // 지원자가 없는 공고는 집계 결과에 없으므로 0명으로 채운다.
+    private static CompanyPostingSummary toSummary(Posting posting, ApplicantCount applicants) {
+        return new CompanyPostingSummary(
+                posting.getId(),
+                posting.getTitle(),
+                posting.getStatus(),
+                posting.getAnalysisStatus(),
+                posting.getCloseAt(),
+                posting.getJobCategory(),
+                posting.getCareerLevel(),
+                posting.getEmploymentType(),
+                posting.getLocation(),
+                applicants == null ? 0 : applicants.getTotal(),
+                applicants == null ? 0 : applicants.getUnreviewed());
     }
 
     // 자사 공고의 상세 정보와 게시 상태를 반환한다.
@@ -232,9 +262,15 @@ public class PostingService {
         if (requestedStatus == PostingStatus.OPEN && (firstPublish || contentChanged)) {
             // 본문만 고친 경우에는 첨부 원본 대신 수정한 본문을 분석한다.
             boolean useOriginal = attachment != null || (firstPublish && hasExistingAttachment);
-            events.publishEvent(new PostingPublished(postingId, updatedVersion, useOriginal));
+            requestAnalysis(postingId, updatedVersion, useOriginal);
         }
         return postingId;
+    }
+
+    // 분석 중으로 표시하고, 커밋된 뒤 분석을 시작하게 한다.
+    private void requestAnalysis(Long postingId, int version, boolean useOriginal) {
+        postingRepository.updateAnalysisStatus(postingId, PostingAnalysisStatus.PENDING);
+        events.publishEvent(new PostingPublished(postingId, version, useOriginal));
     }
 
     // 앞뒤 공백과 줄바꿈 형식을 빼고 본문이 같은지 비교한다.

@@ -73,6 +73,7 @@ CREATE TABLE postings (
   close_at TIMESTAMP(6) NULL,
   current_version INT NOT NULL DEFAULT 1,
   status VARCHAR(20) NOT NULL DEFAULT 'DRAFT',
+  analysis_status VARCHAR(20) NULL,
   created_at TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
   embedding vector(256) NULL,
   PRIMARY KEY (id),
@@ -397,6 +398,7 @@ COMMENT ON COLUMN postings.source_url IS '원문·공식 접수처 링크';
 COMMENT ON COLUMN postings.close_at IS '마감 일시 (D-day, 마감 알림)';
 COMMENT ON COLUMN postings.current_version IS '현재 공고 버전 (요건을 고치면 +1)';
 COMMENT ON COLUMN postings.status IS '게시 상태 → 코드값 POSTING_STATUS (임시 저장 / 게시 중 / 마감 / 비공개)';
+COMMENT ON COLUMN postings.analysis_status IS '현재 버전의 AI 요건 분석 상태 → 코드값 POSTING_ANALYSIS_STATUS (분석 중 / 완료 / 실패. 분석을 요청한 적 없으면 NULL)';
 COMMENT ON COLUMN postings.created_at IS '등록·수집 일시';
 COMMENT ON COLUMN postings.embedding IS '채용공고 본문 전체를 대표하는 임베딩 벡터';
 

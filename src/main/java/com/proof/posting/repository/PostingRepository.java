@@ -18,6 +18,7 @@ import com.proof.posting.dto.PostingCreateRequest;
 import com.proof.posting.dto.PostingUpdateRequest;
 import com.proof.posting.entity.CollectSource;
 import com.proof.posting.entity.Posting;
+import com.proof.posting.entity.PostingAnalysisStatus;
 import com.proof.posting.entity.PostingStatus;
 
 import jakarta.persistence.LockModeType;
@@ -146,6 +147,26 @@ public interface PostingRepository extends JpaRepository<Posting, Long> {
             @Param("fileKey") String fileKey,
             @Param("fileName") String fileName,
             @Param("fileContentType") String fileContentType);
+
+    // 게시와 같은 트랜잭션에서 분석 중으로 표시한다.
+    @Modifying
+    @Query("UPDATE Posting p SET p.analysisStatus = :status WHERE p.id = :postingId")
+    void updateAnalysisStatus(
+            @Param("postingId") Long postingId,
+            @Param("status") PostingAnalysisStatus status);
+
+    // 분석하는 동안 공고가 수정됐으면 이전 버전의 결과로 덮어쓰지 않는다.
+    @Modifying
+    @Query("""
+            UPDATE Posting p
+            SET p.analysisStatus = :status
+            WHERE p.id = :postingId
+              AND p.currentVersion = :version
+            """)
+    void finishAnalysis(
+            @Param("postingId") Long postingId,
+            @Param("version") int version,
+            @Param("status") PostingAnalysisStatus status);
 
     // 수집처와 외부 공고 ID로 이미 수집된 공고를 찾는다.
     Optional<Posting> findByCollectSourceAndExternalId(CollectSource collectSource, String externalId);
