@@ -6,7 +6,9 @@ import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
+import java.util.stream.Collectors;
 
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -33,8 +35,10 @@ import com.proof.posting.dto.RequirementResponse;
 import com.proof.posting.dto.WorkPostingData;
 import com.proof.posting.entity.CollectSource;
 import com.proof.posting.entity.Posting;
+import com.proof.posting.entity.PostingAnalysisStatus;
 import com.proof.posting.entity.PostingStatus;
 import com.proof.posting.repository.PostingRepository;
+import com.proof.posting.repository.PostingRepository.PostingApplicantCount;
 import com.proof.posting.repository.RequirementRepository;
 import com.proof.posting.service.PostingAnalysisService.PostingPublished;
 import com.proof.user.entity.User;
@@ -56,12 +60,16 @@ public class PostingService {
     private final ApplicationEventPublisher events;
     private final FileStorage storage;
 
-    // 지원자 목록에서 선택할 자사 공고 정보
+    // 기업 채용 홈과 지원자 목록에서 사용하는 자사 공고 정보
     public record CompanyPostingSummary(
             Long id,
             String title,
             PostingStatus status,
-            LocalDateTime closeAt) {
+            LocalDateTime closeAt,
+            String jobCategory,
+            String location,
+            Long applicantCount,
+            Long newApplicantCount) {
     }
 
     // 기업 채용공고 목록에 표시할 정보
@@ -96,9 +104,11 @@ public class PostingService {
             LoginUser me,
             PostingCreateRequest request,
             MultipartFile file) {
+
         Company company = requireCompany(me);
 
         PostingStatus status = request.getStatus();
+
         if (status != PostingStatus.DRAFT && status != PostingStatus.OPEN) {
             throw new ProofException(
                     ErrorCode.VALIDATION_FAILED,
@@ -122,6 +132,9 @@ public class PostingService {
                         attachment.name(), attachment.contentType());
 
         if (status == PostingStatus.OPEN) {
+            postingRepository.updateAnalysisStatus(
+                    postingId, PostingAnalysisStatus.PENDING);
+
             events.publishEvent(new PostingPublished(
                     postingId, INITIAL_POSTING_VERSION, attachment != null));
         }
@@ -151,28 +164,52 @@ public class PostingService {
         return toDetail(posting);
     }
 
-    // 지원자 목록에서 선택할 자사 공고를 상태에 관계없이 조회한다.
+    // 자사 공고와 공고별 전체 지원자 수 및 신규 지원자 수를 조회한다.
     @Transactional(readOnly = true)
     public List<CompanyPostingSummary> listForCompany(LoginUser me) {
-        Company company = requireCompany(me);
+        Long companyId = requireCompany(me).getId();
 
-        return postingRepository.findAllByCompany_IdOrderByIdDesc(company.getId())
+        List<Posting> postings =
+                postingRepository.findAllByCompany_IdOrderByIdDesc(companyId);
+
+        // 공고마다 개별 조회하지 않고 지원자 수를 한 번에 가져온다.
+        Map<Long, PostingApplicantCount> counts = postingRepository
+                .findApplicantCountsByCompanyId(companyId)
                 .stream()
-                .map(posting -> new CompanyPostingSummary(
-                        posting.getId(),
-                        posting.getTitle(),
-                        posting.getStatus(),
-                        posting.getCloseAt()))
+                .collect(Collectors.toMap(
+                        PostingApplicantCount::getPostingId,
+                        count -> count));
+
+        return postings.stream()
+                .map(posting -> {
+                    PostingApplicantCount count = counts.get(posting.getId());
+
+                    return new CompanyPostingSummary(
+                            posting.getId(),
+                            posting.getTitle(),
+                            posting.getStatus(),
+                            posting.getCloseAt(),
+                            posting.getJobCategory(),
+                            posting.getLocation(),
+                            count == null ? 0L : count.getApplicantCount(),
+                            count == null ? 0L : count.getNewApplicantCount());
+                })
                 .toList();
     }
 
-    // 기업 회원의 마감되지 않은 자사 공고를 페이지별로 조회한다.
+    // 기업 회원의 자사 공고를 검색·필터·정렬하여 페이지별로 조회한다.
     @Transactional(readOnly = true)
     public Page<CompanyPostingRow> listForCompany(
-            LoginUser me, int page, int size) {
+            LoginUser me,
+            int page,
+            int size,
+            String keyword,
+            String status,
+            String sort) {
 
         Long companyId = requireCompany(me).getId();
 
+        // 페이지 번호와 조회 개수를 검증한다.
         if (page < 0 || size < 1 || size > 100
                 || (long) page * size > Integer.MAX_VALUE) {
             throw new ProofException(
@@ -180,11 +217,49 @@ public class PostingService {
                     "페이지 번호와 조회 개수(1~100)를 확인해 주세요.");
         }
 
-        PageRequest pageable = PageRequest.of(
-                page, size, Sort.by(Sort.Direction.DESC, "id"));
+        // 검색어의 앞뒤 공백을 제거하고 빈 검색어는 전체 조회로 처리한다.
+        String searchKeyword = StringUtils.hasText(keyword)
+                ? keyword.strip()
+                : null;
+
+        // 게시 상태 필터를 적용한다.
+        PostingStatus postingStatus = switch (
+                status.strip().toUpperCase(Locale.ROOT)) {
+            case "ALL" -> null;
+            case "OPEN" -> PostingStatus.OPEN;
+            case "DRAFT" -> PostingStatus.DRAFT;
+            case "CLOSED" -> PostingStatus.CLOSED;
+            case "HIDDEN" -> PostingStatus.HIDDEN;
+            default -> throw new ProofException(
+                    ErrorCode.VALIDATION_FAILED,
+                    "올바른 게시 상태를 입력해 주세요.");
+        };
+
+        // 등록일이나 마감일이 같으면 공고 ID로 순서를 결정한다.
+        Sort postingSort = switch (
+                sort.strip().toUpperCase(Locale.ROOT)) {
+            case "LATEST" ->
+                    Sort.by(Sort.Direction.DESC, "createdAt", "id");
+
+            case "OLDEST" ->
+                    Sort.by(Sort.Direction.ASC, "createdAt", "id");
+
+            case "DEADLINE" ->
+                    Sort.by(Sort.Direction.ASC, "closeAt", "id");
+
+            default -> throw new ProofException(
+                    ErrorCode.VALIDATION_FAILED,
+                    "올바른 정렬 기준을 입력해 주세요.");
+        };
+
+        PageRequest pageable = PageRequest.of(page, size, postingSort);
 
         return postingRepository.findCompanyPostings(
-                        companyId, LocalDateTime.now(), pageable)
+                        companyId,
+                        LocalDateTime.now(),
+                        searchKeyword,
+                        postingStatus,
+                        pageable)
                 .map(posting -> new CompanyPostingRow(
                         posting.getId(),
                         posting.getTitle(),
@@ -255,6 +330,7 @@ public class PostingService {
         }
 
         OriginalAttachment attachment = file == null ? null : saveOriginal(file);
+
         boolean hasExistingAttachment =
                 StringUtils.hasText(posting.getOriginalFileKey());
 
@@ -294,9 +370,13 @@ public class PostingService {
 
         // 최초 게시 또는 게시 중인 공고의 본문·원본이 바뀌면 분석을 요청한다.
         if (requestedStatus == PostingStatus.OPEN && (firstPublish || contentChanged)) {
+
             // 본문만 고친 경우에는 첨부 원본 대신 수정한 본문을 분석한다.
             boolean useOriginal = attachment != null
                     || (firstPublish && hasExistingAttachment);
+
+            postingRepository.updateAnalysisStatus(
+                    postingId, PostingAnalysisStatus.PENDING);
 
             events.publishEvent(
                     new PostingPublished(postingId, updatedVersion, useOriginal));

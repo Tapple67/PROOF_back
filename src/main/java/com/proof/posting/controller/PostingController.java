@@ -82,14 +82,17 @@ public class PostingController {
         return inlineFile(postingOriginalService.getPublishedOriginal(postingId));
     }
 
-    // 기업 회원의 마감되지 않은 자사 공고를 페이지별로 조회한다.
+    // 기업 회원의 자사 공고를 검색·필터·정렬하여 페이지별로 조회한다.
     @GetMapping(value = "/company/postings", params = "page")
     public ApiResponse<PagedModel<CompanyPostingRow>> listForCompany(
             @AuthenticationPrincipal LoginUser me,
             @RequestParam(name = "page") int page,
-            @RequestParam(name = "size", defaultValue = "10") int size) {
-        return ApiResponse.ok(
-                new PagedModel<>(postingService.listForCompany(me, page, size)));
+            @RequestParam(name = "size", defaultValue = "10") int size,
+            @RequestParam(name = "keyword", required = false) String keyword,
+            @RequestParam(name = "status", defaultValue = "ALL") String status,
+            @RequestParam(name = "sort", defaultValue = "LATEST") String sort) {
+        return ApiResponse.ok(new PagedModel<>(
+                postingService.listForCompany(me, page, size, keyword, status, sort)));
     }
 
     // 지원자 목록에서 선택할 자사 공고를 조회한다.
