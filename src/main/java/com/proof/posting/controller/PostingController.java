@@ -63,10 +63,18 @@ public class PostingController {
         return ApiResponse.ok(postingService.create(me, request, file));
     }
 
-    // 개인 회원의 게시 중인 공고 목록을 조회한다.
+    // 게시 중이면서 마감되지 않은 공고를 검색·필터·정렬하여 페이지별로 조회한다.
     @GetMapping("/postings1")
-    public ApiResponse<List<PostingDetailResponse>> list() {
-        return ApiResponse.ok(postingService.list());
+    public ApiResponse<PagedModel<PostingDetailResponse>> list(
+            @RequestParam(name = "page", defaultValue = "0") int page,
+            @RequestParam(name = "size", defaultValue = "10") int size,
+            @RequestParam(name = "keyword", defaultValue = "") String keyword,
+            @RequestParam(name = "jobCategory", defaultValue = "") String jobCategory,
+            @RequestParam(name = "careerLevel", defaultValue = "") String careerLevel,
+            @RequestParam(name = "employmentType", defaultValue = "") String employmentType,
+            @RequestParam(name = "sort", defaultValue = "LATEST") String sort) {
+        return ApiResponse.ok(new PagedModel<>(postingService.list(
+                page, size, keyword, jobCategory, careerLevel, employmentType, sort)));
     }
 
     @GetMapping("/postings1/{postingId}")

@@ -21,14 +21,17 @@ public class PostingDetailResponse {
     private Long id;
     private String title;
     private String orgName;
+    private String jobCategory;
     private String careerLevel;
+    private String employmentType;
     private String location;
     private LocalDateTime closeAt;
 
+    // 구직자 공고 목록과 상세에서만 채운다.
+    private Long applicantCount;
+
     // 공고 상세에서 사용하는 정보
     private String description;
-    private String jobCategory;
-    private String employmentType;
     private String keywords;
     private String sourceUrl;
     private Integer currentVersion;
@@ -44,7 +47,9 @@ public class PostingDetailResponse {
                 .id(posting.getId())
                 .title(posting.getTitle())
                 .orgName(posting.getOrgName())
+                .jobCategory(posting.getJobCategory())
                 .careerLevel(posting.getCareerLevel())
+                .employmentType(posting.getEmploymentType())
                 .location(posting.getLocation())
                 .closeAt(posting.getCloseAt())
                 .hasOriginalFile(StringUtils.hasText(posting.getOriginalFileKey()))
@@ -55,8 +60,6 @@ public class PostingDetailResponse {
             Posting posting, List<RequirementResponse> requirements) {
         PostingDetailResponse response = from(posting);
         response.setDescription(posting.getDescription());
-        response.setJobCategory(posting.getJobCategory());
-        response.setEmploymentType(posting.getEmploymentType());
         response.setKeywords(posting.getKeywords());
         response.setSourceUrl(posting.getSourceUrl());
         response.setCurrentVersion(posting.getCurrentVersion());

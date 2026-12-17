@@ -40,24 +40,6 @@ public interface ApplicationRepository extends JpaRepository<Application, Long> 
     List<Application> findAllByPosting_IdAndPosting_Company_Id(
             Long postingId, Long companyId);
 
-    // 자사 공고마다 전체 지원자 수와 아직 검토하지 않은 지원자 수를 한 번에 조회
-    @Query("""
-            SELECT a.posting.id AS postingId,
-                   COUNT(a) AS total,
-                   COUNT(CASE WHEN a.status = com.proof.application.entity.ApplicationStatus.SUBMITTED
-                              THEN 1 END) AS unreviewed
-            FROM Application a
-            WHERE a.posting.company.id = :companyId
-            GROUP BY a.posting.id
-            """)
-    List<ApplicantCount> countApplicantsByPosting(@Param("companyId") Long companyId);
-
-    interface ApplicantCount {
-        Long getPostingId();
-        long getTotal();
-        long getUnreviewed();
-    }
-
     // 자사 공고에 접수된 지원서 상세 조회
     Optional<Application> findByIdAndPosting_Company_Id(
             Long applicationId, Long companyId);

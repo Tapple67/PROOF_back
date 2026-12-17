@@ -38,6 +38,7 @@ import com.proof.posting.entity.Posting;
 import com.proof.posting.entity.PostingAnalysisStatus;
 import com.proof.posting.entity.PostingStatus;
 import com.proof.posting.repository.PostingRepository;
+import com.proof.posting.repository.PostingRepository.ApplicantTotal;
 import com.proof.posting.repository.PostingRepository.PostingApplicantCount;
 import com.proof.posting.repository.RequirementRepository;
 import com.proof.posting.service.PostingAnalysisService.PostingPublished;
@@ -65,8 +66,11 @@ public class PostingService {
             Long id,
             String title,
             PostingStatus status,
+            PostingAnalysisStatus analysisStatus,
             LocalDateTime closeAt,
             String jobCategory,
+            String careerLevel,
+            String employmentType,
             String location,
             Long applicantCount,
             Long newApplicantCount) {
@@ -142,13 +146,62 @@ public class PostingService {
         return postingId;
     }
 
-    // 개인 화면에 게시 중인 공고 목록을 반환한다.
+    // 개인 화면에 게시 중이면서 마감되지 않은 공고를 검색·필터·정렬하여 페이지별로 반환한다.
     @Transactional(readOnly = true)
-    public List<PostingDetailResponse> list() {
-        return postingRepository.findAllByStatus(PostingStatus.OPEN)
+    public Page<PostingDetailResponse> list(
+            int page,
+            int size,
+            String keyword,
+            String jobCategory,
+            String careerLevel,
+            String employmentType,
+            String sort) {
+
+        requireValidPage(page, size);
+
+        // 마감일이 없는 공고는 마감 임박순에서 맨 뒤에 나온다.
+        Sort postingSort = switch (sort.strip().toUpperCase(Locale.ROOT)) {
+            case "LATEST" -> Sort.by(Sort.Direction.DESC, "createdAt", "id");
+            case "DEADLINE" -> Sort.by(Sort.Direction.ASC, "closeAt", "id");
+            default -> throw new ProofException(
+                    ErrorCode.VALIDATION_FAILED,
+                    "올바른 정렬 기준을 입력해 주세요.");
+        };
+
+        Page<PostingDetailResponse> postings = postingRepository.findOpenPostings(
+                        PostingStatus.OPEN,
+                        LocalDateTime.now(),
+                        keyword.strip(),
+                        jobCategory.strip(),
+                        careerLevel.strip(),
+                        employmentType.strip(),
+                        PageRequest.of(page, size, postingSort))
+                .map(PostingDetailResponse::from);
+
+        fillApplicantCounts(postings.getContent());
+        return postings;
+    }
+
+    // 공고마다 따로 조회하지 않고 지원자 수를 한 번에 가져와 채운다.
+    private void fillApplicantCounts(List<PostingDetailResponse> postings) {
+        Map<Long, Long> counts = postingRepository
+                .countApplicants(postings.stream().map(PostingDetailResponse::getId).toList())
                 .stream()
-                .map(PostingDetailResponse::from)
-                .toList();
+                .collect(Collectors.toMap(
+                        ApplicantTotal::getPostingId, ApplicantTotal::getApplicantCount));
+
+        postings.forEach(posting ->
+                posting.setApplicantCount(counts.getOrDefault(posting.getId(), 0L)));
+    }
+
+    // 페이지 번호와 조회 개수를 검증한다.
+    private static void requireValidPage(int page, int size) {
+        if (page < 0 || size < 1 || size > 100
+                || (long) page * size > Integer.MAX_VALUE) {
+            throw new ProofException(
+                    ErrorCode.VALIDATION_FAILED,
+                    "페이지 번호와 조회 개수(1~100)를 확인해 주세요.");
+        }
     }
 
     // 게시 중인 공고의 본문과 현재 버전 요건을 반환한다.
@@ -161,7 +214,9 @@ public class PostingService {
                         ErrorCode.NOT_FOUND.getMessage(),
                         List.of()));
 
-        return toDetail(posting);
+        PostingDetailResponse response = toDetail(posting);
+        fillApplicantCounts(List.of(response));
+        return response;
     }
 
     // 자사 공고와 공고별 전체 지원자 수 및 신규 지원자 수를 조회한다.
@@ -188,8 +243,11 @@ public class PostingService {
                             posting.getId(),
                             posting.getTitle(),
                             posting.getStatus(),
+                            posting.getAnalysisStatus(),
                             posting.getCloseAt(),
                             posting.getJobCategory(),
+                            posting.getCareerLevel(),
+                            posting.getEmploymentType(),
                             posting.getLocation(),
                             count == null ? 0L : count.getApplicantCount(),
                             count == null ? 0L : count.getNewApplicantCount());
@@ -209,18 +267,12 @@ public class PostingService {
 
         Long companyId = requireCompany(me).getId();
 
-        // 페이지 번호와 조회 개수를 검증한다.
-        if (page < 0 || size < 1 || size > 100
-                || (long) page * size > Integer.MAX_VALUE) {
-            throw new ProofException(
-                    ErrorCode.VALIDATION_FAILED,
-                    "페이지 번호와 조회 개수(1~100)를 확인해 주세요.");
-        }
+        requireValidPage(page, size);
 
         // 검색어의 앞뒤 공백을 제거하고 빈 검색어는 전체 조회로 처리한다.
         String searchKeyword = StringUtils.hasText(keyword)
                 ? keyword.strip()
-                : null;
+                : "";
 
         // 게시 상태 필터를 적용한다.
         PostingStatus postingStatus = switch (

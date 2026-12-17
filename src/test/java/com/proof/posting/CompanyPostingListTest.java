@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import com.proof.global.security.LoginUser;
+import com.proof.posting.entity.PostingAnalysisStatus;
 import com.proof.posting.service.PostingService;
 import com.proof.posting.service.PostingService.CompanyPostingSummary;
 import com.proof.support.IntegrationTestSupport;
@@ -33,6 +34,8 @@ class CompanyPostingListTest extends IntegrationTestSupport {
                 .extracting(CompanyPostingSummary::applicantCount, CompanyPostingSummary::newApplicantCount,
                         CompanyPostingSummary::jobCategory, CompanyPostingSummary::location)
                 .containsExactly(3L, 2L, "백엔드", "서울 성수");
+        // 채용 홈이 분석 상태를 보여 주는 데 쓴다.
+        assertThat(find(postings, postingId).analysisStatus()).isEqualTo(PostingAnalysisStatus.DONE);
         assertThat(find(postings, emptyId))
                 .extracting(CompanyPostingSummary::applicantCount, CompanyPostingSummary::newApplicantCount)
                 .containsExactly(0L, 0L);
@@ -51,6 +54,15 @@ class CompanyPostingListTest extends IntegrationTestSupport {
         assertThat(stats.getPrepareStatementCount()).isLessThanOrEqualTo(before);
     }
 
+    @Test
+    void 검색어가_없어도_페이지별로_조회된다() {
+        insertPosting("검색어 없는 조회");
+        LoginUser me = new LoginUser(COMPANY_USER_ID, UserRole.COMPANY, COMPANY_ID);
+
+        assertThat(postingService.listForCompany(me, 0, 10, null, "ALL", "LATEST").getContent()).isNotEmpty();
+        assertThat(postingService.listForCompany(me, 0, 10, "검색어 없는", "OPEN", "DEADLINE").getContent()).hasSize(1);
+    }
+
     private List<CompanyPostingSummary> list() {
         return postingService.listForCompany(new LoginUser(COMPANY_USER_ID, UserRole.COMPANY, COMPANY_ID));
     }
@@ -61,8 +73,8 @@ class CompanyPostingListTest extends IntegrationTestSupport {
 
     private long insertPosting(String title) {
         return jdbc.queryForObject("""
-                INSERT INTO postings (company_id, org_name, title, job_category, location, status)
-                VALUES (?, '테스트 기업', ?, '백엔드', '서울 성수', 'OPEN') RETURNING id
+                INSERT INTO postings (company_id, org_name, title, job_category, location, status, analysis_status)
+                VALUES (?, '테스트 기업', ?, '백엔드', '서울 성수', 'OPEN', 'DONE') RETURNING id
                 """, Long.class, COMPANY_ID, title);
     }
 

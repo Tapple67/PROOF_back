@@ -78,10 +78,40 @@ public interface PostingRepository extends JpaRepository<Posting, Long> {
             @Param("fileName") String fileName,
             @Param("fileContentType") String fileContentType);
 
-    // 개인 회원에게 게시 중인 공고 목록을 반환한다.
-    List<Posting> findAllByStatus(PostingStatus status);
+    // 게시 중이면서 마감되지 않은 공고를 검색하고 조건으로 거른다. 빈 글자인 조건은 쓰지 않는다.
+    // 경력은 '신입'을 고르면 '신입·경력'도, 어느 쪽을 골라도 '무관'이 함께 나오게 한다.
+    @Query("""
+            SELECT p
+            FROM Posting p
+            WHERE p.status = :status
+              AND (p.closeAt IS NULL OR p.closeAt > :now)
+              AND (:jobCategory = '' OR p.jobCategory = :jobCategory)
+              AND (:employmentType = '' OR p.employmentType = :employmentType)
+              AND (
+                    :careerLevel = ''
+                    OR p.careerLevel = '무관'
+                    OR LOCATE(:careerLevel, p.careerLevel) > 0
+              )
+              AND (
+                    :keyword = ''
+                    OR LOCATE(LOWER(:keyword), LOWER(p.title)) > 0
+                    OR LOCATE(LOWER(:keyword), LOWER(p.orgName)) > 0
+                    OR LOCATE(LOWER(:keyword), LOWER(p.jobCategory)) > 0
+                    OR LOCATE(LOWER(:keyword), LOWER(p.location)) > 0
+                    OR LOCATE(LOWER(:keyword), LOWER(p.keywords)) > 0
+              )
+            """)
+    Page<Posting> findOpenPostings(
+            @Param("status") PostingStatus status,
+            @Param("now") LocalDateTime now,
+            @Param("keyword") String keyword,
+            @Param("jobCategory") String jobCategory,
+            @Param("careerLevel") String careerLevel,
+            @Param("employmentType") String employmentType,
+            Pageable pageable);
 
     // 마감되지 않은 자사 공고를 통합 검색하고 게시 상태로 필터링한다.
+    // 검색어가 없으면 빈 글자를 받는다. null은 글자 타입으로 인식되지 않아 LOWER에서 오류가 난다.
     @Query("""
             SELECT p
             FROM Posting p
@@ -89,7 +119,7 @@ public interface PostingRepository extends JpaRepository<Posting, Long> {
               AND (p.closeAt IS NULL OR p.closeAt > :now)
               AND (:status IS NULL OR p.status = :status)
               AND (
-                    :keyword IS NULL
+                    :keyword = ''
                     OR LOCATE(LOWER(:keyword), LOWER(p.title)) > 0
                     OR LOCATE(LOWER(:keyword), LOWER(p.jobCategory)) > 0
                     OR LOCATE(LOWER(:keyword), LOWER(p.careerLevel)) > 0
@@ -111,6 +141,21 @@ public interface PostingRepository extends JpaRepository<Posting, Long> {
 
     // 소속 기업의 공고를 상태에 관계없이 최신 등록순으로 조회한다.
     List<Posting> findAllByCompany_IdOrderByIdDesc(Long companyId);
+
+    // 구직자에게 보여 줄 공고별 지원자 수
+    interface ApplicantTotal {
+        Long getPostingId();
+        Long getApplicantCount();
+    }
+
+    // 한 페이지에 나오는 공고들의 지원자 수를 한 번에 집계한다. 지원자가 없는 공고는 결과에 없다.
+    @Query("""
+            SELECT a.posting.id AS postingId, COUNT(a) AS applicantCount
+            FROM Application a
+            WHERE a.posting.id IN :postingIds
+            GROUP BY a.posting.id
+            """)
+    List<ApplicantTotal> countApplicants(@Param("postingIds") List<Long> postingIds);
 
     // 공고별 전체 지원자 수와 신규 지원자 수
     interface PostingApplicantCount {
