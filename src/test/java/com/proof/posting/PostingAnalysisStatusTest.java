@@ -106,7 +106,11 @@ class PostingAnalysisStatusTest extends IntegrationTestSupport {
     private PostingCreateRequest request(PostingStatus status) {
         PostingCreateRequest request = new PostingCreateRequest();
         request.setTitle(TITLE);
-        request.setDescription("Java 개발자를 찾습니다.");
+        request.setJobCategory("백엔드");
+        request.setCareerLevel("신입");
+        request.setEmploymentType("정규직");
+        request.setLocation("서울");
+        request.setDescription("Java와 Spring Boot로 예약 서비스 API를 함께 개발할 신입 개발자를 찾습니다. JPA 사용 경험이 있으면 좋습니다.");
         request.setStatus(status);
         return request;
     }

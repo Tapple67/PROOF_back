@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.time.LocalDateTime;
 import java.util.Arrays;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -93,6 +94,10 @@ public class PostingService {
             PostingStatus status) {
     }
 
+    // 공고를 게시하려면 갖춰야 하는 제목과 본문 길이 (화면 Company.jsx와 같은 값)
+    private static final int MIN_TITLE_LENGTH = 5;
+    private static final int MIN_DESCRIPTION_LENGTH = 50;
+
     private record OriginalAttachment(
             String key,
             String name,
@@ -121,6 +126,12 @@ public class PostingService {
                     ErrorCode.VALIDATION_FAILED.getMessage(),
                     List.of(new ApiResponse.FieldErrorDetail(
                             "status", "DRAFT 또는 OPEN을 입력해 주세요.")));
+        }
+
+        if (status == PostingStatus.OPEN) {
+            requirePublishable(
+                    request.getTitle(), request.getJobCategory(), request.getCareerLevel(),
+                    request.getEmploymentType(), request.getLocation(), request.getDescription());
         }
 
         OriginalAttachment attachment = file == null ? null : saveOriginal(file);
@@ -383,6 +394,12 @@ public class PostingService {
                             "상태 변경은 임시 저장된 공고를 게시할 때만 가능합니다.")));
         }
 
+        if (requestedStatus == PostingStatus.OPEN) {
+            requirePublishable(
+                    request.getTitle(), request.getJobCategory(), request.getCareerLevel(),
+                    request.getEmploymentType(), request.getLocation(), request.getDescription());
+        }
+
         OriginalAttachment attachment = file == null ? null : saveOriginal(file);
 
         boolean hasExistingAttachment =
@@ -448,6 +465,42 @@ public class PostingService {
             throw new ProofException(
                     ErrorCode.VALIDATION_FAILED,
                     "공고 본문을 입력하거나 PDF·이미지를 첨부해 주세요.");
+        }
+    }
+
+    // 게시하는 공고는 제목과 검색 조건을 모두 채우고, 본문을 직접 보낼 때는 너무 짧지 않아야 한다.
+    private void requirePublishable(
+            String title, String jobCategory, String careerLevel,
+            String employmentType, String location, String description) {
+
+        List<ApiResponse.FieldErrorDetail> details = new ArrayList<>();
+
+        if (title == null || title.strip().length() < MIN_TITLE_LENGTH) {
+            details.add(new ApiResponse.FieldErrorDetail(
+                    "title", "제목을 " + MIN_TITLE_LENGTH + "자 이상 입력해 주세요."));
+        }
+        if (!StringUtils.hasText(jobCategory)) {
+            details.add(new ApiResponse.FieldErrorDetail("jobCategory", "직무를 입력해 주세요."));
+        }
+        if (!StringUtils.hasText(careerLevel)) {
+            details.add(new ApiResponse.FieldErrorDetail("careerLevel", "경력을 선택해 주세요."));
+        }
+        if (!StringUtils.hasText(employmentType)) {
+            details.add(new ApiResponse.FieldErrorDetail("employmentType", "고용 형태를 선택해 주세요."));
+        }
+        if (!StringUtils.hasText(location)) {
+            details.add(new ApiResponse.FieldErrorDetail("location", "근무지를 입력해 주세요."));
+        }
+        // 본문이 비어 있으면 첨부 원본에서 추출하므로 여기서는 길이만 본다.
+        if (StringUtils.hasText(description)
+                && description.replaceAll("\\s", "").length() < MIN_DESCRIPTION_LENGTH) {
+            details.add(new ApiResponse.FieldErrorDetail(
+                    "description", "본문을 공백 빼고 " + MIN_DESCRIPTION_LENGTH + "자 이상 입력해 주세요."));
+        }
+
+        if (!details.isEmpty()) {
+            throw new ProofException(
+                    ErrorCode.VALIDATION_FAILED, "게시하려면 표시된 칸을 채워 주세요.", details);
         }
     }
 
