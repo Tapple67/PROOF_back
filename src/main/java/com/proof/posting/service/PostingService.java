@@ -6,10 +6,7 @@ import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Objects;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -23,8 +20,6 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 
-import com.proof.application.repository.ApplicationRepository;
-import com.proof.application.repository.ApplicationRepository.ApplicantCount;
 import com.proof.company.entity.Company;
 import com.proof.global.common.ApiResponse;
 import com.proof.global.common.ErrorCode;
@@ -38,7 +33,6 @@ import com.proof.posting.dto.RequirementResponse;
 import com.proof.posting.dto.WorkPostingData;
 import com.proof.posting.entity.CollectSource;
 import com.proof.posting.entity.Posting;
-import com.proof.posting.entity.PostingAnalysisStatus;
 import com.proof.posting.entity.PostingStatus;
 import com.proof.posting.repository.PostingRepository;
 import com.proof.posting.repository.RequirementRepository;
@@ -59,22 +53,25 @@ public class PostingService {
     private final PostingRepository postingRepository;
     private final UserRepository userRepository;
     private final RequirementRepository requirementRepository;
-    private final ApplicationRepository applicationRepository;
     private final ApplicationEventPublisher events;
     private final FileStorage storage;
 
+    // 지원자 목록에서 선택할 자사 공고 정보
     public record CompanyPostingSummary(
             Long id,
             String title,
             PostingStatus status,
-            PostingAnalysisStatus analysisStatus,
+            LocalDateTime closeAt) {
+    }
+
+    // 기업 채용공고 목록에 표시할 정보
+    public record CompanyPostingRow(
+            Long id,
+            String title,
+            PostingStatus status,
             LocalDateTime closeAt,
             String jobCategory,
-            String careerLevel,
-            String employmentType,
-            String location,
-            long applicantCount,
-            long newApplicantCount) {
+            String employmentType) {
     }
 
     public record CompanyPostingDetail(
@@ -82,7 +79,11 @@ public class PostingService {
             PostingStatus status) {
     }
 
-    private record OriginalAttachment(String key, String name, String contentType) {}
+    private record OriginalAttachment(
+            String key,
+            String name,
+            String contentType) {
+    }
 
     // 기존 JSON 등록 요청도 같은 등록 흐름으로 처리한다.
     @Transactional
@@ -91,7 +92,10 @@ public class PostingService {
     }
 
     @Transactional
-    public Long create(LoginUser me, PostingCreateRequest request, MultipartFile file) {
+    public Long create(
+            LoginUser me,
+            PostingCreateRequest request,
+            MultipartFile file) {
         Company company = requireCompany(me);
 
         PostingStatus status = request.getStatus();
@@ -99,83 +103,95 @@ public class PostingService {
             throw new ProofException(
                     ErrorCode.VALIDATION_FAILED,
                     ErrorCode.VALIDATION_FAILED.getMessage(),
-                    List.of(new ApiResponse.FieldErrorDetail("status", "DRAFT 또는 OPEN을 입력해 주세요.")));
+                    List.of(new ApiResponse.FieldErrorDetail(
+                            "status", "DRAFT 또는 OPEN을 입력해 주세요.")));
         }
 
         OriginalAttachment attachment = file == null ? null : saveOriginal(file);
         requirePostingContent(request.getDescription(), attachment != null);
 
         // 첨부 공고의 분석용 본문은 게시 후 원본에서 추출한다.
-        if (attachment != null) {request.setDescription(null);}
+        if (attachment != null) {
+            request.setDescription(null);
+        }
 
         Long postingId = attachment == null
-                ? postingRepository.insertManual(company, request) : postingRepository.insertManual(
-                        company, request, attachment.key(), attachment.name(), attachment.contentType());
+                ? postingRepository.insertManual(company, request)
+                : postingRepository.insertManual(
+                        company, request, attachment.key(),
+                        attachment.name(), attachment.contentType());
 
         if (status == PostingStatus.OPEN) {
-            requestAnalysis(postingId, INITIAL_POSTING_VERSION, attachment != null);
+            events.publishEvent(new PostingPublished(
+                    postingId, INITIAL_POSTING_VERSION, attachment != null));
         }
+
         return postingId;
     }
 
-    // 개인 화면에 게시 중이면서 마감되지 않은 공고를 페이지별로 반환한다.
+    // 개인 화면에 게시 중인 공고 목록을 반환한다.
     @Transactional(readOnly = true)
-    public Page<PostingDetailResponse> list(int page, int size) {
-        if (page < 0 || size < 1 || size > 100) {
-            throw new ProofException(
-                    ErrorCode.VALIDATION_FAILED,
-                    "페이지 번호는 0 이상, 조회 개수는 1~100으로 입력해 주세요.");
-        }
-
-        PageRequest pageable = PageRequest.of(
-                page, size, Sort.by(Sort.Direction.DESC, "createdAt", "id"));
-
-        return postingRepository.findOpenPostings(
-                        PostingStatus.OPEN, LocalDateTime.now(), pageable)
-                .map(PostingDetailResponse::from);
+    public List<PostingDetailResponse> list() {
+        return postingRepository.findAllByStatus(PostingStatus.OPEN)
+                .stream()
+                .map(PostingDetailResponse::from)
+                .toList();
     }
 
     // 게시 중인 공고의 본문과 현재 버전 요건을 반환한다.
     @Transactional(readOnly = true)
     public PostingDetailResponse detail(Long postingId) {
-        Posting posting = postingRepository.findByIdAndStatus(postingId, PostingStatus.OPEN)
+        Posting posting = postingRepository
+                .findByIdAndStatus(postingId, PostingStatus.OPEN)
                 .orElseThrow(() -> new ProofException(
                         ErrorCode.NOT_FOUND,
                         ErrorCode.NOT_FOUND.getMessage(),
                         List.of()));
+
         return toDetail(posting);
     }
 
-    // 로그인한 기업의 공고를 임시저장 상태까지 포함해 조회한다.
+    // 지원자 목록에서 선택할 자사 공고를 상태에 관계없이 조회한다.
     @Transactional(readOnly = true)
     public List<CompanyPostingSummary> listForCompany(LoginUser me) {
         Company company = requireCompany(me);
 
-        Map<Long, ApplicantCount> applicants = applicationRepository
-                .countApplicantsByPosting(company.getId())
-                .stream()
-                .collect(Collectors.toMap(ApplicantCount::getPostingId, Function.identity()));
-
         return postingRepository.findAllByCompany_IdOrderByIdDesc(company.getId())
                 .stream()
-                .map(posting -> toSummary(posting, applicants.get(posting.getId())))
+                .map(posting -> new CompanyPostingSummary(
+                        posting.getId(),
+                        posting.getTitle(),
+                        posting.getStatus(),
+                        posting.getCloseAt()))
                 .toList();
     }
 
-    // 지원자가 없는 공고는 집계 결과에 없으므로 0명으로 채운다.
-    private static CompanyPostingSummary toSummary(Posting posting, ApplicantCount applicants) {
-        return new CompanyPostingSummary(
-                posting.getId(),
-                posting.getTitle(),
-                posting.getStatus(),
-                posting.getAnalysisStatus(),
-                posting.getCloseAt(),
-                posting.getJobCategory(),
-                posting.getCareerLevel(),
-                posting.getEmploymentType(),
-                posting.getLocation(),
-                applicants == null ? 0 : applicants.getTotal(),
-                applicants == null ? 0 : applicants.getUnreviewed());
+    // 기업 회원의 마감되지 않은 자사 공고를 페이지별로 조회한다.
+    @Transactional(readOnly = true)
+    public Page<CompanyPostingRow> listForCompany(
+            LoginUser me, int page, int size) {
+
+        Long companyId = requireCompany(me).getId();
+
+        if (page < 0 || size < 1 || size > 100
+                || (long) page * size > Integer.MAX_VALUE) {
+            throw new ProofException(
+                    ErrorCode.VALIDATION_FAILED,
+                    "페이지 번호와 조회 개수(1~100)를 확인해 주세요.");
+        }
+
+        PageRequest pageable = PageRequest.of(
+                page, size, Sort.by(Sort.Direction.DESC, "id"));
+
+        return postingRepository.findCompanyPostings(
+                        companyId, LocalDateTime.now(), pageable)
+                .map(posting -> new CompanyPostingRow(
+                        posting.getId(),
+                        posting.getTitle(),
+                        posting.getStatus(),
+                        posting.getCloseAt(),
+                        posting.getJobCategory(),
+                        posting.getEmploymentType()));
     }
 
     // 자사 공고의 상세 정보와 게시 상태를 반환한다.
@@ -195,16 +211,21 @@ public class PostingService {
 
     private PostingDetailResponse toDetail(Posting posting) {
         List<RequirementResponse> requirements = requirementRepository
-                .findAllByPosting_IdAndPostingVersion(posting.getId(), posting.getCurrentVersion())
+                .findAllByPosting_IdAndPostingVersion(
+                        posting.getId(), posting.getCurrentVersion())
                 .stream()
                 .map(RequirementResponse::from)
                 .toList();
+
         return PostingDetailResponse.from(posting, requirements);
     }
 
     // 기존 JSON 수정 요청도 같은 수정 흐름으로 처리한다.
     @Transactional
-    public Long update(LoginUser me, Long postingId, PostingUpdateRequest request) {
+    public Long update(
+            LoginUser me,
+            Long postingId,
+            PostingUpdateRequest request) {
         return update(me, postingId, request, null);
     }
 
@@ -214,27 +235,34 @@ public class PostingService {
             Long postingId,
             PostingUpdateRequest request,
             MultipartFile file) {
+
         Posting posting = requireOwnedPosting(me, postingId);
 
         PostingStatus currentStatus = posting.getStatus();
         PostingStatus requestedStatus = request.getStatus();
-        boolean firstPublish = (currentStatus == PostingStatus.DRAFT) && (requestedStatus == PostingStatus.OPEN);
 
-        if (requestedStatus == null || (requestedStatus != currentStatus && !firstPublish)) {
+        boolean firstPublish = (currentStatus == PostingStatus.DRAFT)
+                && (requestedStatus == PostingStatus.OPEN);
+
+        if (requestedStatus == null
+                || (requestedStatus != currentStatus && !firstPublish)) {
             throw new ProofException(
                     ErrorCode.VALIDATION_FAILED,
                     ErrorCode.VALIDATION_FAILED.getMessage(),
                     List.of(new ApiResponse.FieldErrorDetail(
-                            "status", "상태 변경은 임시 저장된 공고를 게시할 때만 가능합니다.")));
+                            "status",
+                            "상태 변경은 임시 저장된 공고를 게시할 때만 가능합니다.")));
         }
 
         OriginalAttachment attachment = file == null ? null : saveOriginal(file);
-        boolean hasExistingAttachment = StringUtils.hasText(posting.getOriginalFileKey());
+        boolean hasExistingAttachment =
+                StringUtils.hasText(posting.getOriginalFileKey());
 
         if (attachment != null) {
             // 새 원본을 분석하기 전에 이전 본문을 비운다.
             request.setDescription(null);
-        } else if (hasExistingAttachment && !StringUtils.hasText(request.getDescription())) {
+        } else if (hasExistingAttachment
+                && !StringUtils.hasText(request.getDescription())) {
             // 제목이나 마감일만 바꿀 때 기존 첨부에서 추출한 본문을 유지한다.
             request.setDescription(posting.getDescription());
         } else if (sameText(posting.getDescription(), request.getDescription())) {
@@ -243,10 +271,16 @@ public class PostingService {
         }
 
         requirePostingContent(
-                request.getDescription(), (attachment != null) || hasExistingAttachment);
+                request.getDescription(),
+                (attachment != null) || hasExistingAttachment);
 
-        boolean contentChanged = (attachment != null) || !Objects.equals(posting.getDescription(), request.getDescription());
-        int updatedVersion = posting.getCurrentVersion() + (contentChanged ? 1 : 0);
+        boolean contentChanged = (attachment != null)
+                || !Objects.equals(
+                        posting.getDescription(), request.getDescription());
+
+        int updatedVersion = posting.getCurrentVersion()
+                + (contentChanged ? 1 : 0);
+
         Long companyId = posting.getCompany().getId();
 
         if (attachment == null) {
@@ -261,16 +295,14 @@ public class PostingService {
         // 최초 게시 또는 게시 중인 공고의 본문·원본이 바뀌면 분석을 요청한다.
         if (requestedStatus == PostingStatus.OPEN && (firstPublish || contentChanged)) {
             // 본문만 고친 경우에는 첨부 원본 대신 수정한 본문을 분석한다.
-            boolean useOriginal = attachment != null || (firstPublish && hasExistingAttachment);
-            requestAnalysis(postingId, updatedVersion, useOriginal);
-        }
-        return postingId;
-    }
+            boolean useOriginal = attachment != null
+                    || (firstPublish && hasExistingAttachment);
 
-    // 분석 중으로 표시하고, 커밋된 뒤 분석을 시작하게 한다.
-    private void requestAnalysis(Long postingId, int version, boolean useOriginal) {
-        postingRepository.updateAnalysisStatus(postingId, PostingAnalysisStatus.PENDING);
-        events.publishEvent(new PostingPublished(postingId, version, useOriginal));
+            events.publishEvent(
+                    new PostingPublished(postingId, updatedVersion, useOriginal));
+        }
+
+        return postingId;
     }
 
     // 앞뒤 공백과 줄바꿈 형식을 빼고 본문이 같은지 비교한다.
@@ -283,7 +315,9 @@ public class PostingService {
     private void requirePostingContent(String description, boolean hasAttachment) {
         if (!StringUtils.hasText(description) && !hasAttachment) {
             throw new ProofException(
-                    ErrorCode.VALIDATION_FAILED,"공고 본문을 입력하거나 PDF·이미지를 첨부해 주세요.");}
+                    ErrorCode.VALIDATION_FAILED,
+                    "공고 본문을 입력하거나 PDF·이미지를 첨부해 주세요.");
+        }
     }
 
     private OriginalAttachment saveOriginal(MultipartFile file) {
@@ -292,47 +326,61 @@ public class PostingService {
         }
 
         String name = file.getOriginalFilename();
+
         if (file.isEmpty() || !StringUtils.hasText(name) || name.length() > 255
                 || name.contains("/") || name.contains("\\")
                 || name.chars().anyMatch(Character::isISOControl)) {
-            throw new ProofException(ErrorCode.INVALID_FILE_TYPE, "유효한 공고 파일을 선택해 주세요.");
+            throw new ProofException(
+                    ErrorCode.INVALID_FILE_TYPE,
+                    "유효한 공고 파일을 선택해 주세요.");
         }
 
         String extension = StringUtils.getFilenameExtension(name);
-        String contentType = switch (extension == null ? "" : extension.toLowerCase(Locale.ROOT)) {
+
+        String contentType = switch (
+                extension == null ? "" : extension.toLowerCase(Locale.ROOT)) {
             case "pdf" -> "application/pdf";
             case "png" -> "image/png";
             case "jpg", "jpeg" -> "image/jpeg";
-            default -> throw new ProofException(ErrorCode.INVALID_FILE_TYPE, "PDF, PNG, JPG 파일만 첨부할 수 있어요.");
+            default -> throw new ProofException(
+                    ErrorCode.INVALID_FILE_TYPE,
+                    "PDF, PNG, JPG 파일만 첨부할 수 있어요.");
         };
 
         // 확장자와 실제 파일의 시작 바이트가 일치하는지 검사한다.
         byte[] signature = switch (contentType) {
             case "application/pdf" -> new byte[] {'%', 'P', 'D', 'F', '-'};
-            case "image/png" -> new byte[] {(byte) 0x89, 'P', 'N', 'G', 13, 10, 26, 10};
-            default -> new byte[] {(byte) 0xff, (byte) 0xd8, (byte) 0xff};
+            case "image/png" -> new byte[] {
+                    (byte) 0x89, 'P', 'N', 'G', 13, 10, 26, 10};
+            default -> new byte[] {
+                    (byte) 0xff, (byte) 0xd8, (byte) 0xff};
         };
 
         try (InputStream input = file.getInputStream()) {
             if (!Arrays.equals(signature, input.readNBytes(signature.length))) {
                 throw new ProofException(
-                        ErrorCode.INVALID_FILE_TYPE,"파일 내용과 확장자가 일치하지 않아요.");
+                        ErrorCode.INVALID_FILE_TYPE,
+                        "파일 내용과 확장자가 일치하지 않아요.");
             }
         } catch (IOException exception) {
-            throw new ProofException(ErrorCode.VALIDATION_FAILED, "공고 파일을 읽을 수 없어요.");
+            throw new ProofException(
+                    ErrorCode.VALIDATION_FAILED,
+                    "공고 파일을 읽을 수 없어요.");
         }
 
         String key = storage.save(file, ATTACHMENT_DIRECTORY);
 
         // DB 저장이 롤백되면 이번 요청에서 저장한 파일을 정리한다.
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCompletion(int status) {
-                if (status == STATUS_ROLLED_BACK) {
-                    storage.delete(key);
-                }
-            }
-        });
+        TransactionSynchronizationManager.registerSynchronization(
+                new TransactionSynchronization() {
+                    @Override
+                    public void afterCompletion(int status) {
+                        if (status == STATUS_ROLLED_BACK) {
+                            storage.delete(key);
+                        }
+                    }
+                });
+
         return new OriginalAttachment(key, name, contentType);
     }
 
@@ -352,6 +400,7 @@ public class PostingService {
                         List.of()));
 
         Company company = user.getCompany();
+
         if (company == null || !me.isCompanyOf(company.getId())) {
             throw new ProofException(
                     ErrorCode.FORBIDDEN,
@@ -373,6 +422,7 @@ public class PostingService {
                         List.of()));
 
         Company owner = posting.getCompany();
+
         if (owner == null || !company.getId().equals(owner.getId())) {
             throw new ProofException(
                     ErrorCode.FORBIDDEN,

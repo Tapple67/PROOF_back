@@ -78,15 +78,18 @@ public interface PostingRepository extends JpaRepository<Posting, Long> {
             @Param("fileName") String fileName,
             @Param("fileContentType") String fileContentType);
 
-    // 게시 중이면서 마감되지 않은 공고를 페이지별로 조회한다.
+    // 개인 회원에게 게시 중인 공고 목록을 반환한다.
+    List<Posting> findAllByStatus(PostingStatus status);
+
+    // 기업 회원의 마감되지 않은 자사 공고를 페이지별로 조회한다.
     @Query("""
             SELECT p
             FROM Posting p
-            WHERE p.status = :status
+            WHERE p.company.id = :companyId
               AND (p.closeAt IS NULL OR p.closeAt > :now)
             """)
-    Page<Posting> findOpenPostings(
-            @Param("status") PostingStatus status,
+    Page<Posting> findCompanyPostings(
+            @Param("companyId") Long companyId,
             @Param("now") LocalDateTime now,
             Pageable pageable);
 
