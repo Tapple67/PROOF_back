@@ -6,6 +6,7 @@ import org.springframework.data.core.PropertyReferenceException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -104,6 +105,13 @@ public class GlobalExceptionHandler {
 	public ResponseEntity<ApiResponse<Void>> handleMaxUploadSize(MaxUploadSizeExceededException e) {
 		return ResponseEntity.status(ErrorCode.FILE_TOO_LARGE.getStatus())
 				.body(ApiResponse.fail(ErrorCode.FILE_TOO_LARGE));
+	}
+
+	/** @PreAuthorize로 막은 요청 (예: 기업 계정으로 개인 회원 API 호출) */
+	@ExceptionHandler(AccessDeniedException.class)
+	public ResponseEntity<ApiResponse<Void>> handleAccessDenied(AccessDeniedException e) {
+		return ResponseEntity.status(ErrorCode.FORBIDDEN.getStatus())
+				.body(ApiResponse.fail(ErrorCode.FORBIDDEN));
 	}
 
 	/** 그 밖의 오류 — 내용은 로그에만 남기고 응답에는 넣지 않는다 */

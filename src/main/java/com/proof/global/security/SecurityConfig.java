@@ -39,6 +39,7 @@ public class SecurityConfig {
 						.requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
 						.requestMatchers("/api/v1/company/**").hasRole("COMPANY")
 						.requestMatchers("/api/v1/push-tokens/**").hasRole("PERSONAL") // 앱 알림은 개인 회원만
+						.requestMatchers("/api/v1/experiences/**").hasRole("PERSONAL") // 경험 공간은 개인 회원만
 						.requestMatchers("/internal/**").permitAll() // 내부 키(X-Internal-Key)는 따로 검사
 						.requestMatchers("/error").permitAll()       // 막으면 실제 오류가 401로 덮인다
 						.anyRequest().authenticated())

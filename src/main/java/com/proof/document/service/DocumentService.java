@@ -7,6 +7,7 @@ import com.proof.document.entity.DocumentVersion;
 import com.proof.document.repository.DocumentRepository;
 import com.proof.document.repository.DocumentVersionRepository;
 import com.proof.document.service.DocumentEmbeddingService.DocumentVersionSaved;
+import com.proof.experience.repository.ExperienceSpaceRepository;
 import com.proof.global.common.ErrorCode;
 import com.proof.global.common.ProofException;
 import com.proof.global.file.FileStorage;
@@ -43,6 +44,7 @@ public class DocumentService {
     private final DocumentRepository documents;
     private final DocumentVersionRepository versions;
     private final UserRepository users;
+    private final ExperienceSpaceRepository experiences;
     private final FileStorage storage;
     private final GithubReadmeClient github;
     private final ApplicationEventPublisher events;
@@ -175,7 +177,8 @@ public class DocumentService {
                 .toList();
 
         try {
-            // 문서 버전이 자료를 참조하므로 버전부터 삭제한다.
+            // 이 자료에서 정리한 경험을 먼저 지우고, 문서 버전이 자료를 참조하므로 버전부터 삭제한다.
+            experiences.deleteAllByDocumentId(id);
             versions.deleteAll(existingVersions);
             versions.flush();
             documents.delete(document);

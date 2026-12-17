@@ -79,6 +79,15 @@ class SecurityRulesTest extends IntegrationTestSupport {
 	}
 
 	@Test
+	@DisplayName("기업 토큰으로 @PreAuthorize 개인 회원 API → 403 FORBIDDEN")
+	void personalOnlyMethod() throws Exception {
+		mockMvc.perform(post("/api/v1/recommendations").header("Authorization", companyToken())
+						.contentType("application/json").content("{\"documentVersionIds\":[1]}"))
+				.andExpect(status().isForbidden())
+				.andExpect(jsonPath("$.error.code").value("FORBIDDEN"));
+	}
+
+	@Test
 	@DisplayName("관리자 토큰으로 관리자 경로 → 200")
 	void adminAllowed() throws Exception {
 		mockMvc.perform(get("/api/v1/admin/companies").header("Authorization", adminToken()))

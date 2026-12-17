@@ -13,6 +13,9 @@ import com.proof.document.entity.DocumentVersion;
 import com.proof.document.entity.ParseStatus;
 import com.proof.document.repository.DocumentRepository;
 import com.proof.document.repository.DocumentVersionRepository;
+import com.proof.experience.dto.ExperienceResponse;
+import com.proof.experience.entity.NodeType;
+import com.proof.experience.service.ExperienceSpaceService;
 import com.proof.global.common.ErrorCode;
 import com.proof.global.common.ProofException;
 import com.proof.posting.dto.PostingDetailResponse;
@@ -24,6 +27,8 @@ import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -46,6 +51,7 @@ public class CoverLetterFeedbackService {
     private final PostingRepository postingRepository;
     private final DocumentRepository documents;
     private final DocumentVersionRepository versions;
+    private final ExperienceSpaceService experiences;
     private final RestClient pythonClient;
     private final TransactionTemplate saveTransaction;
 
@@ -55,6 +61,7 @@ public class CoverLetterFeedbackService {
             PostingRepository postingRepository,
             DocumentRepository documents,
             DocumentVersionRepository versions,
+            ExperienceSpaceService experiences,
             @Qualifier("pythonClient") RestClient pythonClient,
             PlatformTransactionManager transactionManager) {
         this.feedbacks = feedbacks;
@@ -62,6 +69,7 @@ public class CoverLetterFeedbackService {
         this.postingRepository = postingRepository;
         this.documents = documents;
         this.versions = versions;
+        this.experiences = experiences;
         this.pythonClient = pythonClient;
 
         // 첨삭을 기다리는 동안 DB 트랜잭션을 잡지 않도록 저장할 때만 연다.
@@ -112,7 +120,7 @@ public class CoverLetterFeedbackService {
         validateAnswerLength(text);
 
         PostingDetailResponse posting = postings.detail(postingId);
-        FeedbackResult result = requestFeedback(posting, documentId, versionId, text);
+        FeedbackResult result = requestFeedback(userId, posting, documentId, versionId, text);
 
         return saveTransaction.execute(status ->
                 save(userId, documentId, versionId, posting, result));
@@ -150,13 +158,14 @@ public class CoverLetterFeedbackService {
     }
 
     private FeedbackResult requestFeedback(
-            PostingDetailResponse posting, Long documentId, Long versionId, String text) {
+            Long userId, PostingDetailResponse posting, Long documentId, Long versionId, String text) {
         List<RequirementResponse> requirements = posting.getRequirements();
         List<String> required = keywords(requirements, RequirementKind.REQUIRED);
         List<String> preferred = keywords(requirements, RequirementKind.PREFERRED);
+        List<String> duties = keywords(requirements, RequirementKind.DUTY);
         List<String> talent = keywords(requirements, RequirementKind.TALENT);
 
-        if (required.isEmpty() && preferred.isEmpty() && talent.isEmpty()) {
+        if (required.isEmpty() && preferred.isEmpty() && duties.isEmpty() && talent.isEmpty()) {
             throw new ProofException(
                     ErrorCode.CONFLICT, "선택한 공고에 첨삭에 사용할 요건이 아직 없어요.");
         }
@@ -166,6 +175,7 @@ public class CoverLetterFeedbackService {
         postingBody.put("job_title", posting.getTitle());
         postingBody.put("required", required);
         postingBody.put("preferred", preferred);
+        postingBody.put("duties", duties);
         postingBody.put("talent_keywords", talent);
 
         Map<String, Object> questionBody = new LinkedHashMap<>();
@@ -181,7 +191,7 @@ public class CoverLetterFeedbackService {
                     .body(Map.of(
                             "posting", postingBody,
                             "questions", List.of(questionBody),
-                            "experiences", List.of()))
+                            "experiences", experienceBodies(userId)))
                     .retrieve()
                     .body(PythonResponse.class);
         } catch (RestClientException exception) {
@@ -217,6 +227,29 @@ public class CoverLetterFeedbackService {
                         .filter(item -> "REQUIRED".equals(item.kind()) && "MISSING".equals(item.verdict()))
                         .map(PythonRequirement::keyword)
                         .toList());
+    }
+
+    // 경험 공간의 항목마다 세부 내용을 묶어, 자기소개에 없는 사실도 첨삭 근거로 쓰게 한다.
+    private List<Map<String, String>> experienceBodies(Long userId) {
+        List<ExperienceResponse> nodes = experiences.list(userId);
+        Map<Long, String> categoryTitles = nodes.stream()
+                .filter(node -> node.nodeType() == NodeType.CATEGORY)
+                .collect(Collectors.toMap(ExperienceResponse::experienceId, ExperienceResponse::title));
+        Map<Long, List<ExperienceResponse>> fields = nodes.stream()
+                .filter(node -> node.nodeType() == NodeType.FIELD)
+                .collect(Collectors.groupingBy(ExperienceResponse::parentId));
+
+        return nodes.stream()
+                .filter(node -> node.nodeType() == NodeType.ITEM)
+                .map(item -> Map.of(
+                        "id", "exp-" + item.experienceId(),
+                        "source", categoryTitles.get(item.parentId()) + " › " + item.title(),
+                        "content", Stream.concat(
+                                        Stream.of(item.title()),
+                                        fields.getOrDefault(item.experienceId(), List.of()).stream()
+                                                .map(field -> field.title() + ": " + field.content()))
+                                .collect(Collectors.joining("\n"))))
+                .toList();
     }
 
     private static Edit edit(PythonSuggestion suggestion) {

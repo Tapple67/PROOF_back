@@ -2,6 +2,7 @@ package com.proof.coverletter;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
@@ -13,6 +14,7 @@ import com.proof.coverletter.service.CoverLetterFeedbackService;
 import com.proof.coverletter.service.CoverLetterFeedbackService.ResumeFeedback;
 import com.proof.document.repository.DocumentRepository;
 import com.proof.document.repository.DocumentVersionRepository;
+import com.proof.experience.service.ExperienceSpaceService;
 import com.proof.global.common.ProofException;
 import com.proof.posting.repository.PostingRepository;
 import com.proof.posting.service.PostingService;
@@ -53,6 +55,8 @@ class CoverLetterFeedbackServiceTest extends IntegrationTestSupport {
     @Autowired
     private DocumentVersionRepository versions;
     @Autowired
+    private ExperienceSpaceService experiences;
+    @Autowired
     private PlatformTransactionManager transactionManager;
     @Autowired
     private EntityManager entityManager;
@@ -87,6 +91,29 @@ class CoverLetterFeedbackServiceTest extends IntegrationTestSupport {
                 new Edit("talent", "협업", "근거: 지원자 원문", null, "팀원과 코드를 검토했습니다."));
         assertThat(saved.result().guides()).containsExactly(new Guide("REQUIRED", "Spring", "결과를 추가하세요"));
         assertThat(saved.result().missing()).containsExactly("Docker", "SQL");
+    }
+
+    @Test
+    void 담당_업무와_내_경험_공간을_첨삭에_함께_보낸다() {
+        jdbc.update("DELETE FROM requirements WHERE posting_id = ?", postingId);
+        jdbc.update("INSERT INTO requirements (posting_id, posting_version, kind, content, keyword)"
+                + " VALUES (?, 1, 'DUTY', '예약 API를 개발합니다', '예약 API 개발')", postingId);
+        jdbc.update("DELETE FROM experience_spaces WHERE user_id = ?", PERSONAL_ID);
+        long category = insertExperience(null, "CATEGORY", null, "이력서", null);
+        long item = insertExperience(category, "ITEM", null, "짐메이트", "예약 서비스");
+        insertExperience(item, "FIELD", "RESULT", "성과", "응답 2.3초 → 40ms");
+
+        RestClient.Builder builder = RestClient.builder().baseUrl("http://python");
+        MockRestServiceServer.bindTo(builder).build()
+                .expect(requestTo("http://python/feedback"))
+                .andExpect(jsonPath("$.posting.duties[0]").value("예약 API 개발"))
+                .andExpect(jsonPath("$.experiences.length()").value(1))
+                .andExpect(jsonPath("$.experiences[0].id").value("exp-" + item))
+                .andExpect(jsonPath("$.experiences[0].source").value("이력서 › 짐메이트"))
+                .andExpect(jsonPath("$.experiences[0].content").value("짐메이트\n성과: 응답 2.3초 → 40ms"))
+                .andRespond(success(EDITS));
+
+        assertThat(review(service(builder)).result().edits()).hasSize(2);
     }
 
     @Test
@@ -159,6 +186,12 @@ class CoverLetterFeedbackServiceTest extends IntegrationTestSupport {
                 + " VALUES (?, ?, 'REQUIRED', 'Spring 개발 경험', 'Spring')", postingId, postingVersion);
     }
 
+    private long insertExperience(Long parentId, String nodeType, String fieldType, String title, String content) {
+        jdbc.update("INSERT INTO experience_spaces (user_id, parent_id, node_type, category, field_type, title, content)"
+                + " VALUES (?, ?, ?, 'RESUME', ?, ?, ?)", PERSONAL_ID, parentId, nodeType, fieldType, title, content);
+        return lastId();
+    }
+
     private static ResponseCreator success(String suggestions) {
         return withSuccess("""
                 {"results": [{"id": "resume-intro", "suggestions": [%s], "requirements": [%s]}]}
@@ -171,7 +204,11 @@ class CoverLetterFeedbackServiceTest extends IntegrationTestSupport {
         for (ResponseCreator response : responses) {
             server.expect(requestTo("http://python/feedback")).andRespond(response);
         }
+        return service(builder);
+    }
+
+    private CoverLetterFeedbackService service(RestClient.Builder builder) {
         return new CoverLetterFeedbackService(feedbacks, postings, postingRepository, documents, versions,
-                builder.build(), transactionManager);
+                experiences, builder.build(), transactionManager);
     }
 }
