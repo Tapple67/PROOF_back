@@ -31,6 +31,7 @@ import com.proof.posting.service.PostingOriginalService;
 import com.proof.posting.service.PostingOriginalService.OriginalFile;
 import com.proof.posting.service.PostingService;
 import com.proof.posting.service.PostingService.CompanyPostingDetail;
+import com.proof.posting.service.PostingService.CompanyPostingRow;
 import com.proof.posting.service.PostingService.CompanyPostingSummary;
 
 import jakarta.validation.Valid;
@@ -53,7 +54,8 @@ public class PostingController {
     }
 
     // 승인된 기업의 공고 정보와 첨부 파일을 받아 등록한다.
-    @PostMapping(value = "/company/postings", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PostMapping(value = "/company/postings",
+            consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ApiResponse<Long> createWithAttachment(
             @AuthenticationPrincipal LoginUser me,
             @Valid @RequestPart("posting") PostingCreateRequest request,
@@ -61,12 +63,18 @@ public class PostingController {
         return ApiResponse.ok(postingService.create(me, request, file));
     }
 
-    // 게시 중이면서 마감되지 않은 공고를 페이지별로 조회한다.
+    // 게시 중이면서 마감되지 않은 공고를 검색·필터·정렬하여 페이지별로 조회한다.
     @GetMapping("/postings1")
     public ApiResponse<PagedModel<PostingDetailResponse>> list(
             @RequestParam(name = "page", defaultValue = "0") int page,
-            @RequestParam(name = "size", defaultValue = "10") int size) {
-        return ApiResponse.ok(new PagedModel<>(postingService.list(page, size)));
+            @RequestParam(name = "size", defaultValue = "10") int size,
+            @RequestParam(name = "keyword", defaultValue = "") String keyword,
+            @RequestParam(name = "jobCategory", defaultValue = "") String jobCategory,
+            @RequestParam(name = "careerLevel", defaultValue = "") String careerLevel,
+            @RequestParam(name = "employmentType", defaultValue = "") String employmentType,
+            @RequestParam(name = "sort", defaultValue = "LATEST") String sort) {
+        return ApiResponse.ok(new PagedModel<>(postingService.list(
+                page, size, keyword, jobCategory, careerLevel, employmentType, sort)));
     }
 
     @GetMapping("/postings1/{postingId}")
@@ -82,7 +90,21 @@ public class PostingController {
         return inlineFile(postingOriginalService.getPublishedOriginal(postingId));
     }
 
-    @GetMapping("/company/postings")
+    // 기업 회원의 자사 공고를 검색·필터·정렬하여 페이지별로 조회한다.
+    @GetMapping(value = "/company/postings", params = "page")
+    public ApiResponse<PagedModel<CompanyPostingRow>> listForCompany(
+            @AuthenticationPrincipal LoginUser me,
+            @RequestParam(name = "page") int page,
+            @RequestParam(name = "size", defaultValue = "10") int size,
+            @RequestParam(name = "keyword", required = false) String keyword,
+            @RequestParam(name = "status", defaultValue = "ALL") String status,
+            @RequestParam(name = "sort", defaultValue = "LATEST") String sort) {
+        return ApiResponse.ok(new PagedModel<>(
+                postingService.listForCompany(me, page, size, keyword, status, sort)));
+    }
+
+    // 지원자 목록에서 선택할 자사 공고를 조회한다.
+    @GetMapping(value = "/company/postings", params = "!page")
     public ApiResponse<List<CompanyPostingSummary>> listForCompany(
             @AuthenticationPrincipal LoginUser me) {
         return ApiResponse.ok(postingService.listForCompany(me));
@@ -100,7 +122,8 @@ public class PostingController {
     public ResponseEntity<Resource> originalForCompany(
             @AuthenticationPrincipal LoginUser me,
             @PathVariable("postingId") Long postingId) {
-        return inlineFile(postingOriginalService.getCompanyOriginal(me, postingId));
+        return inlineFile(
+                postingOriginalService.getCompanyOriginal(me, postingId));
     }
 
     @PutMapping(
@@ -121,7 +144,8 @@ public class PostingController {
             @PathVariable("postingId") Long postingId,
             @Valid @RequestPart("posting") PostingUpdateRequest request,
             @RequestPart(value = "file", required = false) MultipartFile file) {
-        return ApiResponse.ok(postingService.update(me, postingId, request, file));
+        return ApiResponse.ok(
+                postingService.update(me, postingId, request, file));
     }
 
     @DeleteMapping("/postings3/{postingId}")

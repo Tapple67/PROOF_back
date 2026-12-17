@@ -27,6 +27,9 @@ public class PostingDetailResponse {
     private String location;
     private LocalDateTime closeAt;
 
+    // 구직자 공고 목록과 상세에서만 채운다.
+    private Long applicantCount;
+
     // 공고 상세에서 사용하는 정보
     private String description;
     private String keywords;
@@ -39,7 +42,6 @@ public class PostingDetailResponse {
     private String originalFileName;
     private String originalFileContentType;
 
-    // 공고 목록과 상세의 공통 정보 변환
     public static PostingDetailResponse from(Posting posting) {
         return PostingDetailResponse.builder()
                 .id(posting.getId())
@@ -54,7 +56,6 @@ public class PostingDetailResponse {
                 .build();
     }
 
-    // 공고 상세 정보와 요건 목록 추가
     public static PostingDetailResponse from(
             Posting posting, List<RequirementResponse> requirements) {
         PostingDetailResponse response = from(posting);

@@ -25,7 +25,7 @@ import jakarta.persistence.LockModeType;
 
 public interface PostingRepository extends JpaRepository<Posting, Long> {
 
-     // 기존 텍스트 공고 등록에서도 같은 INSERT를 사용한다.
+    // 기존 텍스트 공고 등록에서도 같은 INSERT를 사용한다.
     @Transactional
     default Long insertManual(Company company, PostingCreateRequest request) {
         return insertManual(company, request, null, null, null);
@@ -78,16 +78,62 @@ public interface PostingRepository extends JpaRepository<Posting, Long> {
             @Param("fileName") String fileName,
             @Param("fileContentType") String fileContentType);
 
-    // 게시 중이면서 마감되지 않은 공고를 페이지별로 조회한다.
+    // 게시 중이면서 마감되지 않은 공고를 검색하고 조건으로 거른다. 빈 글자인 조건은 쓰지 않는다.
+    // 경력은 '신입'을 고르면 '신입·경력'도, 어느 쪽을 골라도 '무관'이 함께 나오게 한다.
     @Query("""
             SELECT p
             FROM Posting p
             WHERE p.status = :status
               AND (p.closeAt IS NULL OR p.closeAt > :now)
+              AND (:jobCategory = '' OR p.jobCategory = :jobCategory)
+              AND (:employmentType = '' OR p.employmentType = :employmentType)
+              AND (
+                    :careerLevel = ''
+                    OR p.careerLevel = '무관'
+                    OR LOCATE(:careerLevel, p.careerLevel) > 0
+              )
+              AND (
+                    :keyword = ''
+                    OR LOCATE(LOWER(:keyword), LOWER(p.title)) > 0
+                    OR LOCATE(LOWER(:keyword), LOWER(p.orgName)) > 0
+                    OR LOCATE(LOWER(:keyword), LOWER(p.jobCategory)) > 0
+                    OR LOCATE(LOWER(:keyword), LOWER(p.location)) > 0
+                    OR LOCATE(LOWER(:keyword), LOWER(p.keywords)) > 0
+              )
             """)
     Page<Posting> findOpenPostings(
             @Param("status") PostingStatus status,
             @Param("now") LocalDateTime now,
+            @Param("keyword") String keyword,
+            @Param("jobCategory") String jobCategory,
+            @Param("careerLevel") String careerLevel,
+            @Param("employmentType") String employmentType,
+            Pageable pageable);
+
+    // 마감되지 않은 자사 공고를 통합 검색하고 게시 상태로 필터링한다.
+    // 검색어가 없으면 빈 글자를 받는다. null은 글자 타입으로 인식되지 않아 LOWER에서 오류가 난다.
+    @Query("""
+            SELECT p
+            FROM Posting p
+            WHERE p.company.id = :companyId
+              AND (p.closeAt IS NULL OR p.closeAt > :now)
+              AND (:status IS NULL OR p.status = :status)
+              AND (
+                    :keyword = ''
+                    OR LOCATE(LOWER(:keyword), LOWER(p.title)) > 0
+                    OR LOCATE(LOWER(:keyword), LOWER(p.jobCategory)) > 0
+                    OR LOCATE(LOWER(:keyword), LOWER(p.careerLevel)) > 0
+                    OR LOCATE(LOWER(:keyword), LOWER(p.employmentType)) > 0
+                    OR LOCATE(LOWER(:keyword), LOWER(p.location)) > 0
+                    OR LOCATE(LOWER(:keyword), LOWER(p.keywords)) > 0
+                    OR LOCATE(LOWER(:keyword), LOWER(p.description)) > 0
+              )
+            """)
+    Page<Posting> findCompanyPostings(
+            @Param("companyId") Long companyId,
+            @Param("now") LocalDateTime now,
+            @Param("keyword") String keyword,
+            @Param("status") PostingStatus status,
             Pageable pageable);
 
     // 게시 상태를 기준으로 공고 상세를 조회한다.
@@ -95,6 +141,43 @@ public interface PostingRepository extends JpaRepository<Posting, Long> {
 
     // 소속 기업의 공고를 상태에 관계없이 최신 등록순으로 조회한다.
     List<Posting> findAllByCompany_IdOrderByIdDesc(Long companyId);
+
+    // 구직자에게 보여 줄 공고별 지원자 수
+    interface ApplicantTotal {
+        Long getPostingId();
+        Long getApplicantCount();
+    }
+
+    // 한 페이지에 나오는 공고들의 지원자 수를 한 번에 집계한다. 지원자가 없는 공고는 결과에 없다.
+    @Query("""
+            SELECT a.posting.id AS postingId, COUNT(a) AS applicantCount
+            FROM Application a
+            WHERE a.posting.id IN :postingIds
+            GROUP BY a.posting.id
+            """)
+    List<ApplicantTotal> countApplicants(@Param("postingIds") List<Long> postingIds);
+
+    // 공고별 전체 지원자 수와 신규 지원자 수
+    interface PostingApplicantCount {
+        Long getPostingId();
+        Long getApplicantCount();
+        Long getNewApplicantCount();
+    }
+
+    // 자사 공고별 전체 지원자 수와 신규 지원자 수를 한 번에 집계한다.
+    @Query(value = """
+            SELECT p.id AS "postingId",
+                   COUNT(a.id) AS "applicantCount",
+                   COUNT(a.id) FILTER (
+                       WHERE a.status = 'SUBMITTED'
+                   ) AS "newApplicantCount"
+            FROM postings p
+            LEFT JOIN applications a ON a.posting_id = p.id
+            WHERE p.company_id = :companyId
+            GROUP BY p.id
+            """, nativeQuery = true)
+    List<PostingApplicantCount> findApplicantCountsByCompanyId(
+            @Param("companyId") Long companyId);
 
     // 임시 저장 공고도 해당 기업 소유일 때만 조회한다.
     Optional<Posting> findByIdAndCompany_Id(Long id, Long companyId);
