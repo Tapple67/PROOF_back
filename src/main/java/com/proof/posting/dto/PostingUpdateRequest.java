@@ -6,6 +6,7 @@ import com.proof.posting.entity.PostingStatus;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -36,6 +37,7 @@ public class PostingUpdateRequest {
     private String location;
 
     @Size(max = 500)
+    @Pattern(regexp = "https?://\\S+", message = "http:// 또는 https://로 시작하는 주소를 입력해 주세요.")
     private String sourceUrl;
 
     private LocalDateTime closeAt;
