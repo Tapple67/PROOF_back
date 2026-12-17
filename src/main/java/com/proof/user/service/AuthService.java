@@ -31,6 +31,7 @@ public class AuthService {
 	private final PasswordEncoder passwordEncoder;
 	private final JwtProvider jwtProvider;
 	private final RefreshTokenStore refreshTokenStore;
+	private final EmailVerificationService emailVerificationService;
 
 	@Transactional
 	public SignUpResponse signUp(SignUpRequest request) {
@@ -47,11 +48,15 @@ public class AuthService {
             throw new ProofException(ErrorCode.EMAIL_DUPLICATED);
         }
 
+        // 3-1. 이메일 인증을 마쳤는지
+        emailVerificationService.requireVerified(email);
+
         // 4. 비밀번호 해시
         String passwordHash = passwordEncoder.encode(request.password());
 
         // 5. 회원 만들어 저장
         User user = userRepository.save(User.createPersonal(email, passwordHash, request.name().trim()));
+        emailVerificationService.consume(email);
 
         // 6. 응답
         return SignUpResponse.from(user);

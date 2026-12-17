@@ -4,12 +4,15 @@ import com.proof.global.common.ApiResponse;
 import com.proof.global.security.RefreshTokenCookie;
 import com.proof.global.security.RefreshTokenStore;
 import com.proof.user.dto.AuthResult;
+import com.proof.user.dto.EmailCodeSendRequest;
+import com.proof.user.dto.EmailCodeVerifyRequest;
 import com.proof.user.dto.LoginRequest;
 import com.proof.user.dto.LoginResponse;
 import com.proof.user.dto.SignUpRequest;
 import com.proof.user.dto.SignUpResponse;
 import com.proof.user.dto.TokenResponse;
 import com.proof.user.service.AuthService;
+import com.proof.user.service.EmailVerificationService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
@@ -30,8 +33,23 @@ public class AuthController {
 
 	private final AuthService authService;
 	private final RefreshTokenStore refreshTokenStore;
+	private final EmailVerificationService emailVerificationService;
 
-	/** 개인 회원가입 */
+	/** 가입 인증번호 보내기 — 이미 가입된 이메일 409, 1분 안에 다시 요청 429 */
+	@PostMapping("/email/code")
+	public ResponseEntity<Void> sendEmailCode(@Valid @RequestBody EmailCodeSendRequest request) {
+		emailVerificationService.sendCode(request.email());
+		return ResponseEntity.noContent().build();
+	}
+
+	/** 가입 인증번호 확인 — 맞으면 30분 안에 가입할 수 있다 */
+	@PostMapping("/email/verify")
+	public ResponseEntity<Void> verifyEmailCode(@Valid @RequestBody EmailCodeVerifyRequest request) {
+		emailVerificationService.verify(request.email(), request.code());
+		return ResponseEntity.noContent().build();
+	}
+
+	/** 개인 회원가입 — 이메일 인증을 마친 뒤에만 */
 	@PostMapping("/signup")
 	@ResponseStatus(HttpStatus.CREATED)
 	public ApiResponse<SignUpResponse> signUp(@Valid @RequestBody SignUpRequest request) {
