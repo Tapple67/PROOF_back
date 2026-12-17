@@ -30,6 +30,7 @@ import com.proof.global.file.FileStorage;
 import com.proof.global.security.LoginUser;
 import com.proof.posting.dto.PostingCreateRequest;
 import com.proof.posting.dto.PostingDetailResponse;
+import com.proof.posting.dto.PostingExtractResponse;
 import com.proof.posting.dto.PostingUpdateRequest;
 import com.proof.posting.dto.RequirementResponse;
 import com.proof.posting.dto.WorkPostingData;
@@ -60,6 +61,7 @@ public class PostingService {
     private final RequirementRepository requirementRepository;
     private final ApplicationEventPublisher events;
     private final FileStorage storage;
+    private final PostingExtractionService postingExtractionService;
 
     // 기업 채용 홈과 지원자 목록에서 사용하는 자사 공고 정보
     public record CompanyPostingSummary(
@@ -124,8 +126,8 @@ public class PostingService {
         OriginalAttachment attachment = file == null ? null : saveOriginal(file);
         requirePostingContent(request.getDescription(), attachment != null);
 
-        // 첨부 공고의 분석용 본문은 게시 후 원본에서 추출한다.
-        if (attachment != null) {
+        // 추출 미리보기에서 확인한 본문은 그대로 저장하고, 비어 있으면 게시 후 원본에서 추출한다.
+        if (!StringUtils.hasText(request.getDescription())) {
             request.setDescription(null);
         }
 
@@ -386,13 +388,10 @@ public class PostingService {
         boolean hasExistingAttachment =
                 StringUtils.hasText(posting.getOriginalFileKey());
 
-        if (attachment != null) {
-            // 새 원본을 분석하기 전에 이전 본문을 비운다.
-            request.setDescription(null);
-        } else if (hasExistingAttachment
-                && !StringUtils.hasText(request.getDescription())) {
-            // 제목이나 마감일만 바꿀 때 기존 첨부에서 추출한 본문을 유지한다.
-            request.setDescription(posting.getDescription());
+        if (!StringUtils.hasText(request.getDescription())) {
+            // 새 원본에 본문을 보내지 않으면 게시 후 원본에서 다시 추출하고,
+            // 제목이나 마감일만 바꿀 때는 기존 첨부에서 추출한 본문을 유지한다.
+            request.setDescription(attachment == null && hasExistingAttachment ? posting.getDescription() : null);
         } else if (sameText(posting.getDescription(), request.getDescription())) {
             // 화면에서 앞뒤 공백만 제거된 본문은 바뀌지 않은 것으로 본다.
             request.setDescription(posting.getDescription());
@@ -452,7 +451,20 @@ public class PostingService {
         }
     }
 
-    private OriginalAttachment saveOriginal(MultipartFile file) {
+    // 공고 파일을 저장하지 않고 읽어 등록 화면의 칸별 값과 본문을 돌려준다.
+    public PostingExtractResponse extract(LoginUser me, MultipartFile file) {
+        requireCompany(me);
+        String contentType = validateOriginal(file);
+
+        try {
+            return postingExtractionService.extract(file.getBytes(), contentType);
+        } catch (IOException exception) {
+            throw new ProofException(ErrorCode.VALIDATION_FAILED, "공고 파일을 읽을 수 없어요.");
+        }
+    }
+
+    // 크기·파일명·확장자와 실제 파일의 시작 바이트를 검사하고 콘텐츠 타입을 돌려준다.
+    private String validateOriginal(MultipartFile file) {
         if (file.getSize() > MAX_ATTACHMENT_SIZE) {
             throw new ProofException(ErrorCode.FILE_TOO_LARGE);
         }
@@ -499,7 +511,11 @@ public class PostingService {
                     ErrorCode.VALIDATION_FAILED,
                     "공고 파일을 읽을 수 없어요.");
         }
+        return contentType;
+    }
 
+    private OriginalAttachment saveOriginal(MultipartFile file) {
+        String contentType = validateOriginal(file);
         String key = storage.save(file, ATTACHMENT_DIRECTORY);
 
         // DB 저장이 롤백되면 이번 요청에서 저장한 파일을 정리한다.
@@ -513,7 +529,7 @@ public class PostingService {
                     }
                 });
 
-        return new OriginalAttachment(key, name, contentType);
+        return new OriginalAttachment(key, file.getOriginalFilename(), contentType);
     }
 
     // 토큰의 기업 정보와 DB에 저장된 소속 기업을 대조한다.

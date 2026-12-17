@@ -26,6 +26,7 @@ import com.proof.global.common.ApiResponse;
 import com.proof.global.security.LoginUser;
 import com.proof.posting.dto.PostingCreateRequest;
 import com.proof.posting.dto.PostingDetailResponse;
+import com.proof.posting.dto.PostingExtractResponse;
 import com.proof.posting.dto.PostingUpdateRequest;
 import com.proof.posting.service.PostingOriginalService;
 import com.proof.posting.service.PostingOriginalService.OriginalFile;
@@ -64,6 +65,15 @@ public class PostingController {
     }
 
     // 게시 중이면서 마감되지 않은 공고를 검색·필터·정렬하여 페이지별로 조회한다.
+    // 공고 파일을 저장하지 않고 읽어 등록 화면에 채울 칸별 값과 본문을 돌려준다.
+    @PostMapping(value = "/company/postings/extract", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ApiResponse<PostingExtractResponse> extract(
+            @AuthenticationPrincipal LoginUser me,
+            @RequestPart("file") MultipartFile file) {
+        return ApiResponse.ok(postingService.extract(me, file));
+    }
+
+    // 개인 회원의 게시 중인 공고 목록을 조회한다.
     @GetMapping("/postings1")
     public ApiResponse<PagedModel<PostingDetailResponse>> list(
             @RequestParam(name = "page", defaultValue = "0") int page,
