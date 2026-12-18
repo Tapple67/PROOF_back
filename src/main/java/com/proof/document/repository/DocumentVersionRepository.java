@@ -20,12 +20,4 @@ public interface DocumentVersionRepository extends JpaRepository<DocumentVersion
             and v.versionNo = (select max(v2.versionNo) from DocumentVersion v2 where v2.document = v.document)
             """)
     List<DocumentVersion> findLatestByUserId(@Param("userId") Long userId);
-
-    @Query(value = """
-            select count(*) from analyses a
-            join document_versions v
-              on cast(a.version_ids as jsonb) @> jsonb_build_array(v.id)
-            where v.document_id = :documentId
-            """, nativeQuery = true)
-    long countAnalysisReferences(@Param("documentId") Long documentId);
 }

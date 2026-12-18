@@ -232,6 +232,11 @@ public interface PostingRepository extends JpaRepository<Posting, Long> {
             @Param("fileContentType") String fileContentType);
 
     // 게시와 같은 트랜잭션에서 분석 중으로 표시한다.
+    // 바꾼 뒤 같은 트랜잭션에서 공고를 다시 읽어도 예전 상태가 남지 않게 한다.
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("UPDATE Posting p SET p.status = :status WHERE p.id = :postingId")
+    void updateStatus(@Param("postingId") Long postingId, @Param("status") PostingStatus status);
+
     @Modifying
     @Query("UPDATE Posting p SET p.analysisStatus = :status WHERE p.id = :postingId")
     void updateAnalysisStatus(

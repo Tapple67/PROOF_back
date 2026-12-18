@@ -158,6 +158,15 @@ public class PostingController {
                 postingService.update(me, postingId, request, file));
     }
 
+    // 기업이 게시 중인 공고를 마감한다.
+    @PostMapping("/company/postings/{postingId}/close")
+    public ApiResponse<Void> close(
+            @AuthenticationPrincipal LoginUser me,
+            @PathVariable("postingId") Long postingId) {
+        postingService.close(me, postingId);
+        return ApiResponse.ok(null);
+    }
+
     @DeleteMapping("/postings3/{postingId}")
     public ApiResponse<Void> delete(
             @AuthenticationPrincipal LoginUser me,

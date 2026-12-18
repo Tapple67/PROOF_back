@@ -4,6 +4,8 @@ import com.proof.document.dto.*;
 import com.proof.document.entity.DocType;
 import com.proof.document.entity.Document;
 import com.proof.document.entity.DocumentVersion;
+import com.proof.analysis.service.AnalysisCleanup;
+import com.proof.document.repository.ChunkRepository;
 import com.proof.document.repository.DocumentRepository;
 import com.proof.document.repository.DocumentVersionRepository;
 import com.proof.document.service.DocumentEmbeddingService.DocumentVersionSaved;
@@ -45,6 +47,8 @@ public class DocumentService {
     private final DocumentVersionRepository versions;
     private final UserRepository users;
     private final ExperienceSpaceRepository experiences;
+    private final ChunkRepository chunks;
+    private final AnalysisCleanup analyses;
     private final FileStorage storage;
     private final GithubReadmeClient github;
     private final ApplicationEventPublisher events;
@@ -160,14 +164,16 @@ public class DocumentService {
         return DocumentDetailResponse.from(document, versions.findAllByDocument_IdOrderByVersionNoDesc(id));
     }
 
-    // 분석 참조 여부를 확인한 뒤 자료와 버전을 삭제한다.
+    // 자료와 함께 그 자료로 만든 매칭 결과, 문단 조각, 경험, 첨삭 결과를 지운다.
+    // 지원서에 쓰인 자료는 기업이 지원서를 봐야 하므로 지우지 않는다.
     @Transactional
     public void delete(Long userId, Long id) {
         Document document = ownedDocument(userId, id);
         List<DocumentVersion> existingVersions = versions.findAllByDocument_IdOrderByVersionNoDesc(id);
 
-        if (versions.countAnalysisReferences(id) != 0) {
-            throw new ProofException(ErrorCode.CONFLICT, "분석에 사용된 자료는 삭제할 수 없습니다.");
+        List<Long> analysisIds = analyses.findIdsByDocumentId(id);
+        if (analyses.usedByApplication(analysisIds)) {
+            throw new ProofException(ErrorCode.CONFLICT, "지원에 사용한 자료는 삭제할 수 없어요.");
         }
 
         List<String> keys = existingVersions.stream()
@@ -177,7 +183,9 @@ public class DocumentService {
                 .toList();
 
         try {
-            // 이 자료에서 정리한 경험을 먼저 지우고, 문서 버전이 자료를 참조하므로 버전부터 삭제한다.
+            // 참조하는 쪽부터 지운다: 매칭 결과 → 문단 조각 → 경험 → 버전 → 자료. 첨삭 결과는 DB가 함께 지운다.
+            analyses.deleteAll(analysisIds);
+            chunks.deleteAllByDocumentId(id);
             experiences.deleteAllByDocumentId(id);
             versions.deleteAll(existingVersions);
             versions.flush();

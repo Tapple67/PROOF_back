@@ -84,11 +84,14 @@ public class ApplicationService {
     private void requireSubmittable(Long postingId, Long analysisId) {
         // 확인하는 동안 공고가 수정·숨김 처리되지 않게 행을 잠근다
         Posting posting = postingRepository.findForUpdate(postingId)
-                .filter(item -> item.getStatus() == PostingStatus.OPEN)
+                .filter(item -> item.getStatus() == PostingStatus.OPEN
+                        || item.getStatus() == PostingStatus.CLOSED)
                 .orElseThrow(() -> new ProofException(
                         ErrorCode.NOT_FOUND, "지원할 수 있는 공고를 찾지 못했어요.", List.of()));
 
-        if (posting.getCloseAt() != null && posting.getCloseAt().isBefore(LocalDateTime.now())) {
+        // 기업이 직접 마감했거나 마감일이 지난 공고
+        if (posting.getStatus() == PostingStatus.CLOSED
+                || (posting.getCloseAt() != null && posting.getCloseAt().isBefore(LocalDateTime.now()))) {
             throw new ProofException(ErrorCode.CONFLICT, "지원이 마감된 공고예요.", List.of());
         }
 

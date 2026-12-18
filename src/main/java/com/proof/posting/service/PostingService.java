@@ -42,6 +42,7 @@ import com.proof.posting.entity.PostingStatus;
 import com.proof.posting.repository.PostingRepository;
 import com.proof.posting.repository.PostingRepository.ApplicantTotal;
 import com.proof.posting.repository.PostingRepository.PostingApplicantCount;
+import com.proof.analysis.service.AnalysisCleanup;
 import com.proof.posting.repository.RequirementRepository;
 import com.proof.posting.service.PostingAnalysisService.PostingPublished;
 import com.proof.user.entity.User;
@@ -60,6 +61,7 @@ public class PostingService {
     private final PostingRepository postingRepository;
     private final UserRepository userRepository;
     private final RequirementRepository requirementRepository;
+    private final AnalysisCleanup analysisCleanup;
     private final ApplicationEventPublisher events;
     private final FileStorage storage;
     private final PostingExtractionService postingExtractionService;
@@ -381,6 +383,13 @@ public class PostingService {
         PostingStatus currentStatus = posting.getStatus();
         PostingStatus requestedStatus = request.getStatus();
 
+        if (currentStatus == PostingStatus.CLOSED) {
+            throw new ProofException(
+                    ErrorCode.CONFLICT,
+                    "마감한 공고는 수정할 수 없어요.",
+                    List.of());
+        }
+
         boolean firstPublish = (currentStatus == PostingStatus.DRAFT)
                 && (requestedStatus == PostingStatus.OPEN);
 
@@ -634,18 +643,60 @@ public class PostingService {
         return posting;
     }
 
+    // 기업이 직접 공고를 마감한다. 구직자 목록·추천·지원에서 바로 빠지고, 지원자 기록은 그대로 남는다.
+    // 마감일이 없는 공고는 이 버튼으로 마감하기 전까지 계속 게시 중이다.
+    @Transactional
+    public void close(LoginUser me, Long postingId) {
+        Posting posting = requireOwnedPosting(me, postingId);
+
+        if (posting.getStatus() == PostingStatus.CLOSED) {
+            return;
+        }
+        if (posting.getStatus() != PostingStatus.OPEN) {
+            throw new ProofException(
+                    ErrorCode.CONFLICT,
+                    "게시 중인 공고만 마감할 수 있어요.",
+                    List.of());
+        }
+        postingRepository.updateStatus(postingId, PostingStatus.CLOSED);
+    }
+
+    // 공고와 함께 요건, 이 공고로 만든 매칭 결과를 지운다. 관심 공고와 첨삭 결과는 DB가 함께 지운다.
+    // 지원자가 있는 공고는 지원 기록을 남겨야 하므로 지우지 않는다. 공고 행을 잠가 지원과 겹치지 않게 한다.
     @Transactional
     public void delete(LoginUser me, Long postingId) {
         Posting posting = requireOwnedPosting(me, postingId);
+        String fileKey = posting.getOriginalFileKey();
+
+        List<Long> analysisIds = analysisCleanup.findIdsByPostingId(postingId);
+        if (analysisCleanup.hasApplicants(postingId) || analysisCleanup.usedByApplication(analysisIds)) {
+            throw new ProofException(
+                    ErrorCode.CONFLICT,
+                    "지원자가 있는 공고는 삭제할 수 없어요. 마감해 주세요.",
+                    List.of());
+        }
 
         try {
+            analysisCleanup.deleteAll(analysisIds);
+            requirementRepository.deleteAllByPostingId(postingId);
             postingRepository.delete(posting);
             postingRepository.flush();
         } catch (DataIntegrityViolationException exception) {
             throw new ProofException(
                     ErrorCode.CONFLICT,
-                    "공고를 삭제할 수 없습니다.",
+                    "다른 데이터에서 참조 중인 공고는 삭제할 수 없어요.",
                     List.of());
+        }
+
+        // DB 삭제가 확정된 뒤 원본 파일을 지운다.
+        if (StringUtils.hasText(fileKey)) {
+            TransactionSynchronizationManager.registerSynchronization(
+                    new TransactionSynchronization() {
+                        @Override
+                        public void afterCommit() {
+                            storage.delete(fileKey);
+                        }
+                    });
         }
     }
 
