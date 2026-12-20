@@ -3,6 +3,7 @@ package com.proof.user.service;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.CompletableFuture;
 
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
@@ -11,8 +12,11 @@ import org.springframework.mail.MailException;
 import org.springframework.mail.MailPreparationException;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
+
+import com.proof.user.config.MailAsyncConfig;
 
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
@@ -47,12 +51,16 @@ public class VerificationMailSender {
 		this.htmlTemplate = readTemplate();
 	}
 
-	/** @throws MailException 메일 서버가 거절하거나 연결되지 않을 때 */
-	public void send(String email, String code) {
+	/**
+	 * 메일 전용 스레드에서 보낸다. 부른 쪽은 기다리지 않는다.
+	 * <p>실패하면(메일 서버 거절 · 연결 안 됨) 돌려준 결과가 MailException으로 끝난다.
+	 */
+	@Async(MailAsyncConfig.MAIL_EXECUTOR)
+	public CompletableFuture<Void> send(String email, String code) {
 		JavaMailSender sender = javaMailSender == null ? null : javaMailSender.getIfAvailable();
 		if (!StringUtils.hasText(host) || sender == null) {
 			log.warn("메일 설정이 없어 인증번호를 보내지 않고 로그에만 남깁니다: {} → {}", email, code);
-			return;
+			return CompletableFuture.completedFuture(null);
 		}
 
 		MimeMessage message = sender.createMimeMessage();
@@ -74,6 +82,7 @@ public class VerificationMailSender {
 			log.warn("인증 메일 보내기 실패: {} ({})", email, e.getMessage());
 			throw e;
 		}
+		return CompletableFuture.completedFuture(null);
 	}
 
 	/** HTML 양식의 {{code}}에 번호를 넣는다 */

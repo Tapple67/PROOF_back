@@ -17,6 +17,8 @@ import com.proof.global.common.ErrorCode;
 import com.proof.global.common.ProofException;
 import com.proof.user.repository.UserRepository;
 
+import lombok.extern.slf4j.Slf4j;
+
 /**
  * 가입 이메일 인증번호 — 6자리 번호를 메일로 보내고, 맞게 입력하면 잠깐 동안 "인증됨"으로 둔다.
  * <p>번호와 인증 상태는 서버 메모리에만 둔다 (Refresh Token과 같은 방식). 서버를 다시 켜면 처음부터 다시 받는다.
@@ -24,8 +26,10 @@ import com.proof.user.repository.UserRepository;
  *   <li>번호는 10분 동안 유효, 틀리면 5번까지</li>
  *   <li>같은 이메일로 다시 보내기는 1분 뒤부터</li>
  *   <li>인증되면 30분 안에 가입을 마쳐야 한다</li>
+ *   <li>메일은 다른 스레드에서 보낸다 — 응답이 먼저 나가므로 보내기 실패는 로그로만 남고, 번호를 지워 바로 다시 받게 한다</li>
  * </ul>
  */
+@Slf4j
 @Service
 public class EmailVerificationService {
 
@@ -73,16 +77,16 @@ public class EmailVerificationService {
 			throw new ProofException(ErrorCode.VERIFICATION_TOO_MANY_REQUESTS);
 		}
 
-		// 3. 새 번호를 저장하고 메일로 보낸다 (못 보내면 저장도 취소)
+		// 3. 새 번호를 저장하고, 메일은 메일 전용 스레드에 맡긴다 (응답은 기다리지 않음)
+		//    나중에 못 보낸 것으로 끝나면 그 번호만 지워서 1분을 기다리지 않고 바로 다시 받을 수 있게 한다
 		String code = String.format("%06d", random.nextInt(1_000_000));
 		PendingCode created = new PendingCode(code, now, now.plus(CODE_VALIDITY), 0);
 		pending.put(email, created);
-		try {
-			mailSender.send(email, code);
-		} catch (RuntimeException e) {
+		mailSender.send(email, code).exceptionally(e -> {
 			pending.remove(email, created);
-			throw new ProofException(ErrorCode.MAIL_SEND_FAILED);
-		}
+			log.warn("인증 메일을 보내지 못해 번호를 취소했습니다: {}", email, e);
+			return null;
+		});
 	}
 
 	/** 인증번호 확인 — 맞으면 30분 동안 인증된 이메일로 둔다 */
