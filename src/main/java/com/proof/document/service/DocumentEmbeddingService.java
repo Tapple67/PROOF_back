@@ -64,14 +64,15 @@ public class DocumentEmbeddingService {
     }
 
     private int ingestDocument(Long versionId, String storageKey) throws IOException {
-        // 저장 키를 같은 PC의 Python이 읽을 수 있는 실제 파일 경로로 변환한다.
-        String absolutePath = storage.read(storageKey).getFile().toPath().toRealPath().toString();
+        // 저장 키를 Python이 읽을 수 있는 위치로 바꾼다 (로컬: 절대 경로 · S3: s3://버킷/키).
+        // 파일은 암호화돼 있고 Python이 같은 키로 직접 복호화한다.
+        String location = storage.locate(storageKey);
 
-        // Python에 파일 절대 경로와 document_versions의 PK를 전달한다.
+        // Python에 파일 위치와 document_versions의 PK를 전달한다.
         Map<String, Integer> response = pythonClient.post()
                 .uri("/embedding/documents")
                 .contentType(MediaType.APPLICATION_JSON)
-                .body(Map.of("version_id", versionId, "s3_key", absolutePath))
+                .body(Map.of("version_id", versionId, "s3_key", location))
                 .retrieve()
                 .body(new ParameterizedTypeReference<Map<String, Integer>>() {});
 

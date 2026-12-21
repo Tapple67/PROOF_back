@@ -1,6 +1,5 @@
 package com.proof.posting.service;
 
-import java.io.IOException;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -86,14 +85,9 @@ public class PostingAnalysisService {
             request.put("posting_id", event.postingId());
             request.put("posting_version", event.postingVersion());
 
-            // 첨부 공고는 같은 PC의 Python이 읽을 수 있는 절대 경로를 전달한다.
+            // 첨부 공고 위치를 전달한다. 로컬이면 절대 경로, S3면 s3://버킷/키 (암호문 — Python이 직접 복호화한다).
             if (event.useOriginal() && StringUtils.hasText(source.fileKey())) {
-                String absolutePath = storage.read(source.fileKey())
-                        .getFile()
-                        .toPath()
-                        .toRealPath()
-                        .toString();
-                request.put("s3_key", absolutePath);
+                request.put("s3_key", storage.locate(source.fileKey()));
             }
 
             Map<String, Integer> result = pythonClient.post()
@@ -118,7 +112,7 @@ public class PostingAnalysisService {
 
             log.info("공고 요건 추출 완료: postingId={}, version={}, requirements={}",
                     event.postingId(), event.postingVersion(), result.get("요건수"));
-        } catch (IOException | RuntimeException exception) {
+        } catch (RuntimeException exception) {
             log.warn("공고 요건 추출 요청 실패: postingId={}, version={}",
                     event.postingId(), event.postingVersion(), exception);
             finish(event, PostingAnalysisStatus.FAILED);

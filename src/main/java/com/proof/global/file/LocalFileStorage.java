@@ -54,6 +54,23 @@ public class LocalFileStorage implements FileStorage {
         }
     }
 
+    /** 바이트(암호문 등)를 그대로 저장한다. */
+    @Override
+    public String saveBytes(byte[] data, String directory, String extension) {
+        String suffix = StringUtils.hasText(extension) ? "." + extension.toLowerCase(Locale.ROOT) : "";
+        String key = directory + "/" + UUID.randomUUID() + suffix;
+        Path target = resolve(key);
+
+        try {
+            Files.createDirectories(target.getParent());
+            Files.write(target, data);
+            return key;
+        } catch (IOException e) {
+            delete(key);
+            throw new IllegalStateException("파일 저장 실패: " + key, e);
+        }
+    }
+
     /** 저장 키에 해당하는 원본 파일을 읽을 수 있도록 반환한다. */
     @Override
     public Resource read(String key) {
@@ -68,6 +85,12 @@ public class LocalFileStorage implements FileStorage {
         } catch (IOException ignored) {
             // 정리 중 발생한 오류가 기존 예외를 덮지 않도록 한다.
         }
+    }
+
+    /** 같은 PC(또는 같은 볼륨을 붙인 컨테이너)의 Python이 읽을 절대 경로를 반환한다. */
+    @Override
+    public String locate(String key) {
+        return resolve(key).toString();
     }
 
     private Path resolve(String key) {
