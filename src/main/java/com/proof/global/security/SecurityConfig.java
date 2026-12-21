@@ -9,6 +9,7 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.security.provisioning.InMemoryUserDetailsManager;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
@@ -21,10 +22,14 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 @EnableMethodSecurity // Controller 메서드에 @PreAuthorize("hasRole('PERSONAL')") 등을 쓸 수 있게
 public class SecurityConfig {
 
+	/** 소셜 로그인 시작 주소 (+ /google · /github) */
+	private static final String OAUTH2_AUTHORIZE_URI = "/api/v1/auth/oauth2/authorize";
+
 	@Bean
 	SecurityFilterChain securityFilterChain(HttpSecurity http, JwtProvider jwtProvider,
 			RestAuthenticationEntryPoint entryPoint, RestAccessDeniedHandler accessDeniedHandler,
-			SocialLoginHandler socialLoginHandler, SocialOAuth2UserService socialOAuth2UserService) throws Exception {
+			SocialLoginHandler socialLoginHandler, SocialOAuth2UserService socialOAuth2UserService,
+			ClientRegistrationRepository clientRegistrationRepository) throws Exception {
 		http
 				// 쿠키 세션을 쓰지 않으므로 CSRF 보호 · 세션 · 기본 로그인 화면을 끈다
 				.csrf(csrf -> csrf.disable())
@@ -48,7 +53,10 @@ public class SecurityConfig {
 						.accessDeniedHandler(accessDeniedHandler))   // 403
 				// 소셜 로그인 — 주소를 /api/v1/auth 아래에 둬서 위의 permitAll과 프론트의 /api 프록시를 그대로 쓴다
 				.oauth2Login(oauth -> oauth
-						.authorizationEndpoint(a -> a.baseUri("/api/v1/auth/oauth2/authorize"))  // + /google · /github → 제공자로 보냄
+						.authorizationEndpoint(a -> a.baseUri(OAUTH2_AUTHORIZE_URI)  // + /google · /github → 제공자로 보냄
+								// 주소에 ?app=1이 붙으면 앱에서 온 로그인 — 끝나고 앱으로 돌려보낸다
+								.authorizationRequestResolver(new SocialAppAuthorizationRequestResolver(
+										clientRegistrationRepository, OAUTH2_AUTHORIZE_URI)))
 						.redirectionEndpoint(r -> r.baseUri("/api/v1/auth/oauth2/callback/*"))   // 제공자가 돌려보내는 주소
 						.userInfoEndpoint(u -> u.userService(socialOAuth2UserService))         // 깃허브는 확인된 이메일을 따로 받는다
 						.successHandler(socialLoginHandler)

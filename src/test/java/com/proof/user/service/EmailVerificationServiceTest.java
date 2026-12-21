@@ -4,8 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.Clock;
@@ -13,6 +14,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.concurrent.CompletableFuture;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -32,7 +34,10 @@ class EmailVerificationServiceTest {
 	static class FakeMail extends VerificationMailSender {
 		String lastCode;
 		FakeMail() { super(null, "", ""); }
-		@Override public void send(String email, String code) { lastCode = code; }
+		@Override public CompletableFuture<Void> send(String email, String code) {
+			lastCode = code;
+			return CompletableFuture.completedFuture(null);
+		}
 	}
 
 	/** 테스트에서 시간을 앞으로 돌리는 시계 */
@@ -141,15 +146,31 @@ class EmailVerificationServiceTest {
 	}
 
 	@Test
-	@DisplayName("메일을 못 보내면 503이고, 바로 다시 요청할 수 있다")
+	@DisplayName("메일을 못 보내도 요청은 바로 끝나고, 번호가 취소돼서 1분을 기다리지 않고 다시 요청할 수 있다")
 	void mailFails() {
 		VerificationMailSender broken = mock(VerificationMailSender.class);
-		doThrow(new MailSendException("down")).when(broken).send(anyString(), anyString());
+		when(broken.send(anyString(), anyString()))
+				.thenReturn(CompletableFuture.failedFuture(new MailSendException("down")));
 		EmailVerificationService failing = new EmailVerificationService(broken, users, clock);
 
-		assertThatThrownBy(() -> failing.sendCode(EMAIL))
-				.satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.MAIL_SEND_FAILED));
-		assertThatThrownBy(() -> failing.sendCode(EMAIL))
-				.satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.MAIL_SEND_FAILED)); // 429가 아니라 다시 시도됨
+		assertThatCode(() -> failing.sendCode(EMAIL)).doesNotThrowAnyException();
+		assertThatCode(() -> failing.sendCode(EMAIL)).doesNotThrowAnyException(); // 429가 아니라 다시 시도됨
+		verify(broken, times(2)).send(anyString(), anyString());
+	}
+
+	@Test
+	@DisplayName("메일이 나중에 실패하면 그때 번호가 취소된다 (응답은 먼저 나감)")
+	void mailFailsLater() {
+		CompletableFuture<Void> result = new CompletableFuture<>();
+		VerificationMailSender slow = mock(VerificationMailSender.class);
+		when(slow.send(anyString(), anyString())).thenReturn(result);
+		EmailVerificationService service = new EmailVerificationService(slow, users, clock);
+
+		service.sendCode(EMAIL); // 메일 결과를 기다리지 않고 끝난다
+		assertThatThrownBy(() -> service.sendCode(EMAIL)) // 아직 보내는 중이라 번호가 살아 있음
+				.satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.VERIFICATION_TOO_MANY_REQUESTS));
+
+		result.completeExceptionally(new MailSendException("down"));
+		assertThatCode(() -> service.sendCode(EMAIL)).doesNotThrowAnyException();
 	}
 }
