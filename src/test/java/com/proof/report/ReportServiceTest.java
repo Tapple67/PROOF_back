@@ -5,6 +5,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.util.List;
 import java.util.Map;
 
 import org.hibernate.stat.Statistics;
@@ -24,7 +25,7 @@ import com.proof.report.entity.ReportTarget;
 import com.proof.report.service.ReportService;
 import com.proof.support.IntegrationTestSupport;
 
-/** 신고 목록 — 더미에는 reports가 없어서 테스트 안에서 넣는다 */
+/** 신고 목록 — 샘플 데이터에는 신고와 신고자가 없어서 테스트 안에서 넣는다 */
 class ReportServiceTest extends IntegrationTestSupport {
 
 	static final Pageable DEFAULT_PAGE = PageRequest.of(0, 20, Sort.by(Sort.Direction.DESC, "createdAt"));
@@ -41,6 +42,7 @@ class ReportServiceTest extends IntegrationTestSupport {
 	String postingTitle;
 	String analysisTitle;
 	String reporterName;
+	long reporterId;
 
 	@BeforeEach
 	void setUp() {
@@ -49,11 +51,13 @@ class ReportServiceTest extends IntegrationTestSupport {
 				+ " JOIN users u ON u.id = a.user_id JOIN postings p ON p.id = a.posting_id ORDER BY a.id LIMIT 1");
 		postingTitle = p.get("org_name") + " · " + p.get("title");
 		analysisTitle = a.get("name") + " · " + a.get("title");
-		reporterName = jdbc.queryForObject("SELECT name FROM users WHERE id = 4", String.class);
+		reporterName = "신고자(테스트)";
+		reporterId = insertUser("reporter1@test.proof", reporterName, "PERSONAL", null, null);
+		long otherReporter = insertUser("reporter2@test.proof", "다른 신고자(테스트)", "PERSONAL", null, null);
 
-		postingReport = insertReport(4, "POSTING", ((Number) p.get("id")).longValue(), "RECEIVED", "2026-11-28 09:30:00");
-		analysisReport = insertReport(4, "ANALYSIS", ((Number) a.get("id")).longValue(), "IN_PROGRESS", "2026-11-28 10:00:00");
-		deletedTargetReport = insertReport(5, "POSTING", 999_999_999L, "DONE", "2026-11-27 09:00:00");
+		postingReport = insertReport(reporterId, "POSTING", ((Number) p.get("id")).longValue(), "RECEIVED", "2026-11-28 09:30:00");
+		analysisReport = insertReport(reporterId, "ANALYSIS", ((Number) a.get("id")).longValue(), "IN_PROGRESS", "2026-11-28 10:00:00");
+		deletedTargetReport = insertReport(otherReporter, "POSTING", 999_999_999L, "DONE", "2026-11-27 09:00:00");
 		jdbc.update("UPDATE reports SET handle_note = '확인 결과 문제 없음', handled_at = '2026-11-28 11:00:00' WHERE id = ?",
 				deletedTargetReport);
 	}
@@ -73,7 +77,7 @@ class ReportServiceTest extends IntegrationTestSupport {
 
 		ReportResponse posting = page.content().get(1);
 		assertThat(posting.targetTitle()).isEqualTo(postingTitle);
-		assertThat(posting.reporter().userId()).isEqualTo(4L);
+		assertThat(posting.reporter().userId()).isEqualTo(reporterId);
 		assertThat(posting.reporter().name()).isEqualTo(reporterName);
 		assertThat(posting.reason()).isEqualTo("마감일 오기재");
 		assertThat(posting.memo()).isEqualTo("본문에는 12월 10일 마감으로 적혀 있어요");
@@ -100,8 +104,11 @@ class ReportServiceTest extends IntegrationTestSupport {
 	@Test
 	@DisplayName("N+1 없음 — 목록(신고자 fetch join) · count · 공고 IN · 분석 IN 4번")
 	void noNPlusOne() {
+		// 신고자와 공고가 모두 다른 신고 10건 — 신고자 · 공고를 한 건씩 따로 조회하면 숫자가 늘어난다
+		List<Long> postingIds = jdbc.queryForList("SELECT id FROM postings ORDER BY id LIMIT 10", Long.class);
 		for (int i = 0; i < 10; i++) {
-			insertReport(10 + i, "POSTING", i + 1, "RECEIVED", "2026-11-29 09:0" + i + ":00");
+			long reporter = insertUser("reporter-n" + i + "@test.proof", "신고자" + i, "PERSONAL", null, null);
+			insertReport(reporter, "POSTING", postingIds.get(i), "RECEIVED", "2026-11-29 09:0" + i + ":00");
 		}
 		Statistics stats = startCountingQueries();
 
@@ -119,7 +126,7 @@ class ReportServiceTest extends IntegrationTestSupport {
 				.andExpect(jsonPath("$.data.totalElements").value(3))
 				.andExpect(jsonPath("$.data.content[0].reportId").value(analysisReport))
 				.andExpect(jsonPath("$.data.content[1].targetTitle").value(postingTitle))
-				.andExpect(jsonPath("$.data.content[1].reporter.userId").value(4))
+				.andExpect(jsonPath("$.data.content[1].reporter.userId").value(reporterId))
 				.andExpect(jsonPath("$.data.content[1].createdAt").value("2026-11-28T09:30:00"));
 		mockMvc.perform(get("/api/v1/admin/reports").header("Authorization", adminToken()).param("status", "WRONG"))
 				.andExpect(status().isBadRequest())
