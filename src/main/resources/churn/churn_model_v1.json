@@ -1,0 +1,101 @@
+{
+  "name": "proof-churn",
+  "version": 1,
+  "created": "2026-12-21",
+  "model": "logistic_regression",
+  "trained_on": {
+    "datasets": [
+      "OULAD (Open University, CC BY 4.0)",
+      "SNAP act-mooc (KDD Cup 2015)"
+    ],
+    "rows": 584005,
+    "weighting": "두 데이터 같은 비중, 그 안에서 이탈/비이탈 같은 비중"
+  },
+  "problem": {
+    "population": "기준 시점 전 7일 안에 한 번이라도 활동한 개인 회원",
+    "question": "이번 7일이 마지막 활동이고 다시 오지 않는가",
+    "lookback_days": 14,
+    "horizon_days": 7,
+    "recency_cap_days": 28
+  },
+  "features": [
+    {
+      "name": "recency",
+      "description": "최근성 (마지막 활동 후 지난 날)",
+      "reason": "오래 접속하지 않음",
+      "mean": 2.649343755618531,
+      "scale": 1.7075874602641843,
+      "weight": 0.40313627447947425
+    },
+    {
+      "name": "active_days",
+      "description": "빈도 (최근 14일 중 활동한 날 비율)",
+      "reason": "최근 접속한 날이 적음",
+      "mean": 0.3918567233401867,
+      "scale": 0.24271153252240352,
+      "weight": -0.4592355501837677
+    },
+    {
+      "name": "trend",
+      "description": "추세 (최근 7일 vs 그 전 7일)",
+      "reason": "활동이 줄어드는 중",
+      "mean": 0.13703822193774617,
+      "scale": 0.5837425405056418,
+      "weight": -0.0719914358772848
+    },
+    {
+      "name": "max_gap",
+      "description": "가장 긴 쉰 기간 (최근 14일 안)",
+      "reason": "길게 쉰 기간이 있음",
+      "mean": 0.3534656625982898,
+      "scale": 0.20979300613592297,
+      "weight": 0.3149381309434841
+    },
+    {
+      "name": "volume_rank",
+      "description": "활동량 (데이터 안 순위)",
+      "reason": "활동량이 적음",
+      "mean": 0.500001712314107,
+      "scale": 0.2886680550338016,
+      "weight": -0.4860247000462376
+    },
+    {
+      "name": "variety_rank",
+      "description": "활동 종류 다양성 (데이터 안 순위)",
+      "reason": "하루에 여러 기능을 오감 (영향 작음)",
+      "mean": 0.500001712314107,
+      "scale": 0.28833920240440974,
+      "weight": 0.022876170841605876
+    }
+  ],
+  "intercept": -0.7708471439875539,
+  "feature_definitions": {
+    "recency": "기준 시점 - 마지막 활동일 (최근 28일 안에 없으면 28)",
+    "active_days": "최근 14일 중 활동한 날 수 / 14",
+    "trend": "(최근 7일 행동 수 - 그 전 7일 행동 수) / (두 합 + 1)",
+    "max_gap": "최근 14일 안에서 연속으로 활동 안 한 가장 긴 날 수 / 14",
+    "volume_rank": "최근 14일 행동 수의 log1p를 그날 점수 매기는 회원들 안에서 순위(0~1)로",
+    "variety_rank": "활동한 날의 하루 평균 행동 종류 수를 그날 점수 매기는 회원들 안에서 순위(0~1)로"
+  },
+  "how_to_use": [
+    "z = intercept + Σ weight × (값 - mean) / scale, 점수 = 1 / (1 + e^-z)",
+    "점수는 확률이 아니라 위험 순서로만 쓴다 (학습 데이터가 다른 서비스라 숫자 자체는 맞지 않음)",
+    "이유 = 특징별 weight × (값 - mean) / scale 이 큰 순서 (+면 이탈 쪽)"
+  ],
+  "evaluation": {
+    "oulad": {
+      "test_rows": 163397,
+      "churn_rate": 0.0227,
+      "auc_combined": 0.778,
+      "auc_single": 0.782,
+      "top10_lift_combined": 3.67
+    },
+    "snap": {
+      "test_rows": 11964,
+      "churn_rate": 0.2417,
+      "auc_combined": 0.757,
+      "auc_single": 0.758,
+      "top10_lift_combined": 2.31
+    }
+  }
+}
