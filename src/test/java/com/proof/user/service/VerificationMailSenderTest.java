@@ -31,8 +31,8 @@ class VerificationMailSenderTest {
 	}
 
 	@Test
-	@DisplayName("HTML · 글자 본문에 번호가 들어가고, 사진이 본문용(cid:raccoon)으로 붙는다")
-	void buildsHtmlMailWithImage() throws Exception {
+	@DisplayName("HTML · 글자 본문에 번호가 들어가고, 사진은 붙지 않는다")
+	void buildsHtmlMailWithoutImage() throws Exception {
 		JavaMailSender javaMail = mock(JavaMailSender.class);
 		when(javaMail.createMimeMessage()).thenReturn(new MimeMessage(Session.getInstance(new Properties())));
 		VerificationMailSender sender = new VerificationMailSender(providerOf(javaMail), "smtp.gmail.com", "proof@gmail.com");
@@ -49,15 +49,15 @@ class VerificationMailSenderTest {
 		ByteArrayOutputStream raw = new ByteArrayOutputStream();
 		message.writeTo(raw);
 		String mime = raw.toString(StandardCharsets.UTF_8);
-		assertThat(mime).contains("Content-ID: <raccoon>", "image/jpeg", "text/html", "text/plain");
+		assertThat(mime).contains("text/html", "text/plain").doesNotContain("image/jpeg", "Content-ID");
 	}
 
 	@Test
-	@DisplayName("양식의 {{code}}가 번호로 바뀌고 사진 자리가 있다")
+	@DisplayName("양식의 {{code}}가 번호로 바뀌고 사진 자리는 없다")
 	void template() {
 		VerificationMailSender sender = new VerificationMailSender(null, "", "");
 		String html = sender.html("654321");
-		assertThat(html).contains("654321", "cid:raccoon").doesNotContain("{{code}}");
+		assertThat(html).contains("654321").doesNotContain("{{code}}", "cid:", "<img");
 		assertThat(VerificationMailSender.plainText("654321")).contains("654321");
 	}
 

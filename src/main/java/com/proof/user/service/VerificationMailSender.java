@@ -23,7 +23,7 @@ import jakarta.mail.internet.MimeMessage;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * 인증번호 메일 보내기 — HTML 본문(resources/mail/verification.html) + 사진을 본문에 붙여 보낸다.
+ * 인증번호 메일 보내기 — HTML 본문(resources/mail/verification.html)으로 보낸다.
  * <p>HTML을 못 보는 메일 앱을 위해 글자 본문도 같이 넣는다.
  * <p>메일 서버 설정(MAIL_HOST)이 없으면 보내지 않고 서버 로그에 번호를 남긴다 — 로컬 개발에서 메일 없이 가입해 볼 수 있게.
  * 배포 서버는 반드시 MAIL_HOST · MAIL_USERNAME · MAIL_PASSWORD를 넣는다.
@@ -33,9 +33,7 @@ import lombok.extern.slf4j.Slf4j;
 public class VerificationMailSender {
 
 	static final String SUBJECT = "[프루프] 이메일 인증번호";
-	static final String IMAGE_ID = "raccoon";
 	private static final ClassPathResource TEMPLATE = new ClassPathResource("mail/verification.html");
-	private static final ClassPathResource IMAGE = new ClassPathResource("mail/raccoon.jpg");
 
 	private final ObjectProvider<JavaMailSender> javaMailSender;
 	private final String host;
@@ -65,13 +63,12 @@ public class VerificationMailSender {
 
 		MimeMessage message = sender.createMimeMessage();
 		try {
-			// multipart = true: 글자 본문 · HTML 본문 · 본문 속 사진을 한 메일에
+			// multipart = true: 글자 본문 · HTML 본문을 한 메일에
 			MimeMessageHelper helper = new MimeMessageHelper(message, true, StandardCharsets.UTF_8.name());
 			helper.setFrom(from);
 			helper.setTo(email);
 			helper.setSubject(SUBJECT);
 			helper.setText(plainText(code), html(code));
-			helper.addInline(IMAGE_ID, IMAGE, "image/jpeg"); // HTML의 <img src="cid:raccoon">
 		} catch (MessagingException e) {
 			throw new MailPreparationException("인증 메일을 만들지 못했습니다.", e);
 		}
