@@ -1,8 +1,11 @@
 package com.proof.user.controller;
 
 import com.proof.global.common.ApiResponse;
+import com.proof.global.common.ErrorCode;
+import com.proof.global.common.ProofException;
 import com.proof.global.security.RefreshTokenCookie;
 import com.proof.global.security.RefreshTokenStore;
+import com.proof.global.security.SocialAppCodeStore;
 import com.proof.user.dto.AuthResult;
 import com.proof.user.dto.EmailCodeSendRequest;
 import com.proof.user.dto.EmailCodeVerifyRequest;
@@ -10,6 +13,7 @@ import com.proof.user.dto.LoginRequest;
 import com.proof.user.dto.LoginResponse;
 import com.proof.user.dto.SignUpRequest;
 import com.proof.user.dto.SignUpResponse;
+import com.proof.user.dto.SocialAppTokenRequest;
 import com.proof.user.dto.TokenResponse;
 import com.proof.user.service.AuthService;
 import com.proof.user.service.EmailVerificationService;
@@ -34,6 +38,7 @@ public class AuthController {
 	private final AuthService authService;
 	private final RefreshTokenStore refreshTokenStore;
 	private final EmailVerificationService emailVerificationService;
+	private final SocialAppCodeStore socialAppCodeStore;
 
 	/** 가입 인증번호 보내기 — 이미 가입된 이메일 409, 1분 안에 다시 요청 429 */
 	@PostMapping("/email/code")
@@ -60,6 +65,17 @@ public class AuthController {
 	@PostMapping("/login")
 	public ResponseEntity<ApiResponse<LoginResponse>> login(@Valid @RequestBody LoginRequest request) {
 		return withRefreshCookie(authService.login(request));
+	}
+
+	/**
+	 * 앱 소셜 로그인 마무리 — 앱 주소(proofapp://social?code=)로 받은 1회용 코드를 토큰으로 바꾼다
+	 * <p>응답은 일반 로그인과 같다 (Access Token은 본문, Refresh Token은 쿠키). 코드가 틀리거나 1분이 지나면 401
+	 */
+	@PostMapping("/oauth2/app-token")
+	public ResponseEntity<ApiResponse<LoginResponse>> socialAppToken(@Valid @RequestBody SocialAppTokenRequest request) {
+		Long userId = socialAppCodeStore.consume(request.code())
+				.orElseThrow(() -> new ProofException(ErrorCode.SOCIAL_LOGIN_FAILED));
+		return withRefreshCookie(authService.loginSocialApp(userId));
 	}
 
 	/** 토큰 재발급 — 본문 없이 쿠키만. 새 Refresh Token으로 쿠키를 바꾼다 */

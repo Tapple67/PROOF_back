@@ -107,6 +107,17 @@ public class AuthService {
 	}
 
 	/** 로그인 — Access · Refresh 발급 + 로그인 응답 */
+	/**
+	 * 앱 소셜 로그인 마무리 — 1회용 코드로 확인한 회원에게 일반 로그인과 같은 토큰을 준다
+	 * <p>코드 확인은 Controller가 {@code SocialAppCodeStore}로 한다. 회원이 그새 지워졌으면 401.
+	 */
+	@Transactional(readOnly = true)
+	public AuthResult<LoginResponse> loginSocialApp(Long userId) {
+		User user = userRepository.findWithCompanyById(userId)
+				.orElseThrow(() -> new ProofException(ErrorCode.SOCIAL_LOGIN_FAILED));
+		return issueLogin(user);
+	}
+
 	private AuthResult<LoginResponse> issueLogin(User user) {
 		String accessToken = jwtProvider.createAccessToken(toLoginUser(user));
 		String refreshToken = refreshTokenStore.issue(user.getId());
