@@ -39,6 +39,10 @@ public interface ChurnScoreRepository extends JpaRepository<ChurnScore, Long> {
 			+ " order by s.risk_rank desc, s.user_id limit :limit", nativeQuery = true)
 	List<RiskRow> findRisks(@Param("date") String date, @Param("limit") int limit);
 
+	/** 그날 위험 순위가 minRank를 넘는 회원 (위험 높은 순) */
+	@Query("select s.userId from ChurnScore s where s.scoredOn = :day and s.riskRank > :minRank order by s.riskRank desc")
+	List<Long> findRiskyUserIds(@Param("day") LocalDate day, @Param("minRank") double minRank);
+
 	@Query("select max(s.scoredOn) from ChurnScore s")
 	LocalDate findLatestScoredOn();
 
