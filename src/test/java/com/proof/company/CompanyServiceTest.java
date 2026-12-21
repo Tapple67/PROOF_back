@@ -45,7 +45,7 @@ class CompanyServiceTest extends IntegrationTestSupport {
 
 		PageResponse<CompanyResponse> page = companyService.search(null, null, DEFAULT_PAGE);
 
-		assertThat(page.totalElements()).isEqualTo(2); // 더미는 전부 APPROVED
+		assertThat(page.totalElements()).isEqualTo(2); // 샘플 데이터의 기업은 APPROVED뿐
 		assertThat(page.content()).extracting(CompanyResponse::companyId).containsExactly(older, newer);
 
 		CompanyResponse first = page.content().get(0);
@@ -62,7 +62,12 @@ class CompanyServiceTest extends IntegrationTestSupport {
 	@Test
 	@DisplayName("ALL이면 상태와 상관없이 전체, 페이지 정보 계산")
 	void all() {
-		insertCompany("모노랩스(테스트)", "999-11-00001", "PENDING", "2026-11-24 09:30:00");
+		// 한 페이지(20개)를 넘기려고 담당자가 있는 기업 25개를 넣는다 (상태를 섞는다)
+		for (int i = 0; i < 25; i++) {
+			long id = insertCompany("목록테스트" + i, String.format("999-22-%05d", i), i % 2 == 0 ? "PENDING" : "APPROVED",
+					String.format("2026-11-%02d 09:00:00", 1 + i));
+			insertUser("list-hr" + i + "@test.proof", "담당자" + i, "COMPANY", id, "HR");
+		}
 		long approved = jdbc.queryForObject("SELECT COUNT(*) FROM companies", Long.class);
 
 		PageResponse<CompanyResponse> page = companyService.search("ALL", null, DEFAULT_PAGE);
