@@ -32,6 +32,7 @@ public class AuthService {
 	private final JwtProvider jwtProvider;
 	private final RefreshTokenStore refreshTokenStore;
 	private final EmailVerificationService emailVerificationService;
+	private final LoginAttemptService loginAttemptService;
 
 	@Transactional
 	public SignUpResponse signUp(SignUpRequest request) {
@@ -67,6 +68,9 @@ public class AuthService {
 		// 1. 이메일 정리: 앞뒤 공백 제거 + 소문자 (가입할 때 저장한 형태와 맞추기)
 		String email = request.email().trim().toLowerCase();
 
+		// 1-1. 시도 횟수 세기 — 15분 안에 5번을 넘으면 429 (비밀번호 무차별 대입 막기)
+		loginAttemptService.check(email);
+
 		// 2. 회원 찾기 (기업 담당자면 회사도 같이) — 없으면 401
 		User user = userRepository.findWithCompanyByEmail(email)
 				.orElseThrow(() -> new ProofException(ErrorCode.INVALID_CREDENTIALS));
@@ -76,7 +80,8 @@ public class AuthService {
 			throw new ProofException(ErrorCode.INVALID_CREDENTIALS);
 		}
 
-		// 4. 토큰 발급 + 응답
+		// 4. 성공했으면 센 횟수를 지우고, 토큰 발급 + 응답
+		loginAttemptService.reset(email);
 		return issueLogin(user);
 	}
 
