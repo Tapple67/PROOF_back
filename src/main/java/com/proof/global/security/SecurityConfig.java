@@ -46,6 +46,8 @@ public class SecurityConfig {
 						.requestMatchers("/api/v1/push-tokens/**").hasRole("PERSONAL") // 앱 알림은 개인 회원만
 						.requestMatchers("/api/v1/experiences/**").hasRole("PERSONAL") // 경험 공간은 개인 회원만
 						.requestMatchers("/internal/**").permitAll() // 내부 키(X-Internal-Key)는 따로 검사
+						// 서버 지표 — 관리 포트(8081)에서만 열린다. 8080으로는 404. 배포 서버는 8081을 밖에 열지 않는다
+						.requestMatchers("/actuator/health", "/actuator/prometheus").permitAll()
 						.requestMatchers("/error").permitAll()       // 막으면 실제 오류가 401로 덮인다
 						.anyRequest().authenticated())
 				.exceptionHandling(e -> e
