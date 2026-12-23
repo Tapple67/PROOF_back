@@ -35,8 +35,8 @@ public class ChurnAdminController {
 	/** 위험 회원 목록 — date가 없으면 가장 최근 채점한 날 */
 	@GetMapping("/api/v1/admin/churn/risks")
 	public ApiResponse<ChurnRiskResponse> risks(
-			@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
-			@RequestParam(defaultValue = "50") int limit) {
+			@RequestParam(name = "date", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+			@RequestParam(name = "limit", defaultValue = "50") int limit) {
 		LocalDate day = date != null ? date : repository.findLatestScoredOn();
 		if (day == null) {
 			return ApiResponse.ok(new ChurnRiskResponse(null, List.of()));

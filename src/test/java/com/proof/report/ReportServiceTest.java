@@ -46,6 +46,7 @@ class ReportServiceTest extends IntegrationTestSupport {
 
 	@BeforeEach
 	void setUp() {
+		jdbc.update("DELETE FROM reports"); // 샘플 데이터의 신고는 빼고 센다 (테스트가 끝나면 롤백)
 		Map<String, Object> p = jdbc.queryForMap("SELECT id, org_name, title FROM postings ORDER BY id LIMIT 1");
 		Map<String, Object> a = jdbc.queryForMap("SELECT a.id, u.name, p.title FROM analyses a"
 				+ " JOIN users u ON u.id = a.user_id JOIN postings p ON p.id = a.posting_id ORDER BY a.id LIMIT 1");

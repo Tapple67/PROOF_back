@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import org.hibernate.stat.Statistics;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -35,6 +36,12 @@ class CompanyServiceTest extends IntegrationTestSupport {
 	@Autowired
 	MockMvc mockMvc;
 
+	/** 샘플 데이터의 승인 대기 기업은 빼고 센다 (테스트가 끝나면 롤백) */
+	@BeforeEach
+	void clearSamplePending() {
+		jdbc.update("UPDATE companies SET approval_status = 'APPROVED' WHERE approval_status = 'PENDING'");
+	}
+
 	@Test
 	@DisplayName("기본은 PENDING만, 오래된 순, 기업별 첫 담당자를 applicant로")
 	void pendingDefault() {
@@ -45,7 +52,7 @@ class CompanyServiceTest extends IntegrationTestSupport {
 
 		PageResponse<CompanyResponse> page = companyService.search(null, null, DEFAULT_PAGE);
 
-		assertThat(page.totalElements()).isEqualTo(2); // 샘플 데이터의 기업은 APPROVED뿐
+		assertThat(page.totalElements()).isEqualTo(2);
 		assertThat(page.content()).extracting(CompanyResponse::companyId).containsExactly(older, newer);
 
 		CompanyResponse first = page.content().get(0);

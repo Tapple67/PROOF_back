@@ -45,6 +45,12 @@ public class ApplicationService {
     private final AnalysisRepository analysisRepository;
     private final RequirementResultRepository requirementResultRepository;
 
+    // 전체 지원 수 (관리자 대시보드)
+    @Transactional(readOnly = true)
+    public long countAll() {
+        return applicationRepository.count();
+    }
+
     // 본인의 해당 공고 분석으로 지원서를 제출하고 생성된 지원서 ID를 반환
     @Transactional
     public Long submit(LoginUser me, Long postingId, ApplicationSubmitRequest request) {

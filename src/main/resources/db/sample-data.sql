@@ -6,6 +6,8 @@
 --   개인 회원    user0001@example.com          김지원 — 이력서·포트폴리오, 경험 공간, 추천·매칭, 관심 공고 4, 첨삭 1, 지원 3
 --   기업 담당자  hr0001@company.example.com    넥스트소프트 — 게시 6, 마감 1(지원자 있음), 임시 저장 1
 --   관리자      admin@proof.example.com
+--   관리자 화면용  승인 대기 기업 3 · 반려 1 (hr0002~hr0005@company.example.com), 신고 6 (접수 3 · 처리 중 1 · 완료 2),
+--                  신고한 개인 회원 user0002 · user0003@example.com — 비밀번호는 위와 같다
 --
 --   공고 60개: 외부 수집(고용24 형식) 52 + 넥스트소프트 8. 모든 게시 공고에 요건과 임베딩이 들어 있다.
 --   직무는 백엔드·프론트엔드·데이터·AI, 마감일은 2026-12-28 ~ 2027-02 (일부는 발표 즈음 마감 임박).
@@ -27,6 +29,10 @@
 --
 
 INSERT INTO companies (id, name, business_reg_no, industry, reg_cert_file_key, approval_status, review_note, reviewed_at, created_at) VALUES (1, '넥스트소프트', '100-01-10001', 'IT · 소프트웨어', 'companies/1/business_reg_cert.pdf', 'APPROVED', NULL, '2026-11-05 10:00:00', '2026-11-04 10:00:00');
+INSERT INTO companies (id, name, business_reg_no, industry, reg_cert_file_key, approval_status, review_note, reviewed_at, created_at) VALUES (2, '새벽소프트', '100-01-10002', 'IT · 소프트웨어', 'companies/2/business_reg_cert.pdf', 'PENDING', NULL, NULL, '2026-12-21 09:20:00');
+INSERT INTO companies (id, name, business_reg_no, industry, reg_cert_file_key, approval_status, review_note, reviewed_at, created_at) VALUES (3, '누리데이터', '100-01-10003', '데이터 · AI', 'companies/3/business_reg_cert.pdf', 'PENDING', NULL, NULL, '2026-12-22 14:05:00');
+INSERT INTO companies (id, name, business_reg_no, industry, reg_cert_file_key, approval_status, review_note, reviewed_at, created_at) VALUES (4, '핏로그', '100-01-10004', '헬스케어', 'companies/4/business_reg_cert.pdf', 'PENDING', NULL, NULL, '2026-12-23 10:40:00');
+INSERT INTO companies (id, name, business_reg_no, industry, reg_cert_file_key, approval_status, review_note, reviewed_at, created_at) VALUES (5, '한결물산', '100-01-10005', '유통 · 물류', 'companies/5/business_reg_cert.pdf', 'REJECTED', '사업자등록증이 흐려 등록번호를 확인할 수 없습니다. 선명한 파일로 다시 신청해 주세요.', '2026-12-20 16:30:00', '2026-12-20 11:15:00');
 
 --
 -- Data for Name: postings; Type: TABLE DATA; Schema: public; Owner: -
@@ -1455,7 +1461,13 @@ INSERT INTO postings (id, company_id, org_name, collect_source, external_id, tit
 --
 
 INSERT INTO users (id, email, password_hash, name, role, company_id, company_role, created_at) VALUES (1, 'user0001@example.com', '$2a$10$97EXzCT1/awPXrprSnkMIOwBOl7.OMNJtsurX7gV/gU08M7MftPLy', '김지원', 'PERSONAL', NULL, NULL, '2026-11-10 09:00:00');
+INSERT INTO users (id, email, password_hash, name, role, company_id, company_role, created_at) VALUES (2, 'user0002@example.com', '$2a$10$97EXzCT1/awPXrprSnkMIOwBOl7.OMNJtsurX7gV/gU08M7MftPLy', '이도현', 'PERSONAL', NULL, NULL, '2026-11-18 13:20:00');
+INSERT INTO users (id, email, password_hash, name, role, company_id, company_role, created_at) VALUES (3, 'user0003@example.com', '$2a$10$97EXzCT1/awPXrprSnkMIOwBOl7.OMNJtsurX7gV/gU08M7MftPLy', '최서윤', 'PERSONAL', NULL, NULL, '2026-12-02 19:45:00');
 INSERT INTO users (id, email, password_hash, name, role, company_id, company_role, created_at) VALUES (3001, 'hr0001@company.example.com', '$2a$10$97EXzCT1/awPXrprSnkMIOwBOl7.OMNJtsurX7gV/gU08M7MftPLy', '박채용', 'COMPANY', 1, 'HR', '2026-11-04 10:00:00');
+INSERT INTO users (id, email, password_hash, name, role, company_id, company_role, created_at) VALUES (3002, 'hr0002@company.example.com', '$2a$10$97EXzCT1/awPXrprSnkMIOwBOl7.OMNJtsurX7gV/gU08M7MftPLy', '정하린', 'COMPANY', 2, 'HR', '2026-12-21 09:20:00');
+INSERT INTO users (id, email, password_hash, name, role, company_id, company_role, created_at) VALUES (3003, 'hr0003@company.example.com', '$2a$10$97EXzCT1/awPXrprSnkMIOwBOl7.OMNJtsurX7gV/gU08M7MftPLy', '한지후', 'COMPANY', 3, 'HR', '2026-12-22 14:05:00');
+INSERT INTO users (id, email, password_hash, name, role, company_id, company_role, created_at) VALUES (3004, 'hr0004@company.example.com', '$2a$10$97EXzCT1/awPXrprSnkMIOwBOl7.OMNJtsurX7gV/gU08M7MftPLy', '서지안', 'COMPANY', 4, 'HR', '2026-12-23 10:40:00');
+INSERT INTO users (id, email, password_hash, name, role, company_id, company_role, created_at) VALUES (3005, 'hr0005@company.example.com', '$2a$10$97EXzCT1/awPXrprSnkMIOwBOl7.OMNJtsurX7gV/gU08M7MftPLy', '윤태오', 'COMPANY', 5, 'HR', '2026-12-20 11:15:00');
 INSERT INTO users (id, email, password_hash, name, role, company_id, company_role, created_at) VALUES (6001, 'admin@proof.example.com', '$2a$10$97EXzCT1/awPXrprSnkMIOwBOl7.OMNJtsurX7gV/gU08M7MftPLy', '관리자', 'ADMIN', NULL, NULL, '2026-09-01 09:00:00');
 
 --
@@ -2594,6 +2606,13 @@ INSERT INTO evidences (id, result_id, source_type, chunk_id, space_id, evidence_
 -- Data for Name: reports; Type: TABLE DATA; Schema: public; Owner: -
 --
 
+INSERT INTO reports (id, reporter_id, target_type, target_id, reason, memo, status, handle_note, handled_at, created_at) VALUES (1, 3, 'POSTING', 150, '마감됐거나 없는 공고예요', '회사 채용 페이지에는 이 공고가 보이지 않아요.', 'DONE', '채용 페이지에서 게시 중인 것을 확인해 공고를 유지했습니다.', '2026-12-21 17:10:00', '2026-12-21 16:20:00');
+INSERT INTO reports (id, reporter_id, target_type, target_id, reason, memo, status, handle_note, handled_at, created_at) VALUES (2, 1, 'ANALYSIS', 4, '분석 결과가 이상해요', '같은 자료인데 다른 공고보다 매칭률이 낮게 나와요.', 'DONE', '공고마다 요건이 달라 생긴 차이로 확인했습니다. 결과에는 이상이 없습니다.', '2026-12-22 10:30:00', '2026-12-21 18:05:00');
+INSERT INTO reports (id, reporter_id, target_type, target_id, reason, memo, status, handle_note, handled_at, created_at) VALUES (3, 2, 'POSTING', 132, '공고 내용이 사실과 달라요', '제목은 신입인데 경력 조건이 경력으로 되어 있어요.', 'IN_PROGRESS', '기업에 경력 조건을 확인하고 있습니다.', NULL, '2026-12-22 11:40:00');
+INSERT INTO reports (id, reporter_id, target_type, target_id, reason, memo, status, handle_note, handled_at, created_at) VALUES (4, 1, 'ANALYSIS', 2, '근거가 내 자료와 맞지 않아요', '근거로 나온 문장이 요건과 관련이 없어 보여요.', 'RECEIVED', NULL, NULL, '2026-12-22 15:25:00');
+INSERT INTO reports (id, reporter_id, target_type, target_id, reason, memo, status, handle_note, handled_at, created_at) VALUES (5, 3, 'POSTING', 122, '공고 내용이 사실과 달라요', '주니어 공고인데 경력만 지원할 수 있다고 나와요.', 'RECEIVED', NULL, NULL, '2026-12-22 20:10:00');
+INSERT INTO reports (id, reporter_id, target_type, target_id, reason, memo, status, handle_note, handled_at, created_at) VALUES (6, 2, 'POSTING', 109, '부적절하거나 불법적인 내용이에요', '계약 기간과 급여 안내가 없어서 확인이 필요해 보여요.', 'RECEIVED', NULL, NULL, '2026-12-23 09:35:00');
+
 --
 -- Data for Name: revision_suggestions; Type: TABLE DATA; Schema: public; Owner: -
 --
@@ -2630,7 +2649,7 @@ SELECT pg_catalog.setval('chunks_id_seq', 4, true);
 -- Name: companies_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
 --
 
-SELECT pg_catalog.setval('companies_id_seq', 1, true);
+SELECT pg_catalog.setval('companies_id_seq', 5, true);
 
 --
 -- Name: cover_letter_feedbacks_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
@@ -2684,7 +2703,7 @@ SELECT pg_catalog.setval('recommendations_id_seq', 1, true);
 -- Name: reports_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
 --
 
-SELECT pg_catalog.setval('reports_id_seq', 1, false);
+SELECT pg_catalog.setval('reports_id_seq', 6, true);
 
 --
 -- Name: requirement_results_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
