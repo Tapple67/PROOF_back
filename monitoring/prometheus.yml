@@ -1,0 +1,18 @@
+# Prometheus 수집 대상 — 10초마다 지표를 가져와 저장한다 (docker-compose.yml의 prometheus)
+# host.docker.internal = 컨테이너에서 본 내 컴퓨터. 배포 서버에서는 같은 이름이 서버 자신을 가리킨다 (compose의 extra_hosts)
+global:
+  scrape_interval: 10s
+  evaluation_interval: 10s
+
+scrape_configs:
+  # Spring — 관리 포트 8081 (management.server.port)
+  - job_name: spring
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["host.docker.internal:8081"]
+
+  # Python AI 서버 — Gemini 호출 · API 응답 시간
+  - job_name: python
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["host.docker.internal:8000"]
