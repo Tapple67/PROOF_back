@@ -20,10 +20,13 @@ repositories {
 
 dependencies {
 	implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+	implementation 'org.springframework.boot:spring-boot-starter-data-redis'  // 로그인 토큰 · 인증번호 · 횟수 제한 (TempStore)
 	implementation 'org.springframework.boot:spring-boot-starter-mail'  // 가입 이메일 인증번호
 	implementation 'org.springframework.boot:spring-boot-starter-security'
 	implementation 'org.springframework.boot:spring-boot-starter-security-oauth2-client'
 	implementation 'org.springframework.boot:spring-boot-starter-validation'
+	implementation 'org.springframework.boot:spring-boot-starter-actuator'  // 서버 상태 지표 (관리 포트 8081)
+	runtimeOnly 'io.micrometer:micrometer-registry-prometheus'  // 지표를 Prometheus 형식으로 (/actuator/prometheus)
 	implementation 'org.springframework.boot:spring-boot-starter-webmvc'
 	compileOnly 'org.projectlombok:lombok'
 	developmentOnly 'org.springframework.boot:spring-boot-devtools'

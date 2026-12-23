@@ -1,0 +1,9 @@
+# monitoring/grafana/dashboards 의 JSON을 대시보드로 자동 등록한다 (화면에서 고쳐도 저장은 JSON으로)
+apiVersion: 1
+providers:
+  - name: proof
+    folder: PROOF
+    type: file
+    allowUiUpdates: true
+    options:
+      path: /var/lib/grafana/dashboards

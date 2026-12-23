@@ -35,7 +35,8 @@ class AuthServiceSignUpTest {
 		PasswordEncoder encoder = mock(PasswordEncoder.class);
 		when(encoder.encode(any())).thenReturn("hash");
 		when(users.save(any(User.class))).thenAnswer(i -> i.getArgument(0));
-		service = new AuthService(users, encoder, mock(JwtProvider.class), mock(RefreshTokenStore.class), verification);
+		service = new AuthService(users, encoder, mock(JwtProvider.class), mock(RefreshTokenStore.class), verification,
+				mock(LoginAttemptService.class));
 	}
 
 	@Test

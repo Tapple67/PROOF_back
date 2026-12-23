@@ -4,7 +4,7 @@ import java.util.Optional;
 
 /**
  * Refresh Token 저장소 — 토큰 → 회원 번호
- * <p>1차는 서버 메모리(InMemoryRefreshTokenStore). Redis로 바꿀 때는 이 인터페이스의 구현만 새로 만든다.
+ * <p>구현은 TempStoreRefreshTokenStore — proof.store 설정에 따라 Redis 또는 서버 메모리에 둔다.
  */
 public interface RefreshTokenStore {
 

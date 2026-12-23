@@ -4,6 +4,7 @@ import java.time.LocalDateTime;
 
 import com.proof.posting.entity.PostingStatus;
 
+import jakarta.validation.constraints.Future;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -40,6 +41,8 @@ public class PostingUpdateRequest {
     @Pattern(regexp = "https?://\\S+", message = "http:// 또는 https://로 시작하는 주소를 입력해 주세요.")
     private String sourceUrl;
 
+    // 마감 일시는 현재 시각 이후만 허용한다.
+    @Future(message = "마감 일시는 현재 시각 이후로 설정해 주세요.")
     private LocalDateTime closeAt;
 
     @Size(max = 500)

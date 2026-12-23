@@ -1,0 +1,74 @@
+# PROOF 보조 서비스 — 필요한 것만 골라 켠다. PostgreSQL(pgvector-db)은 각자 띄운 컨테이너를 그대로 쓴다.
+#
+# [Redis] 로그인 토큰 · 인증번호 · 로그인 시도 횟수 (TempStore)
+#   켜기:  docker compose up -d redis
+#   서버:  proof.store=redis 로 Spring을 켠다 (기본값 memory는 Redis를 쓰지 않음)
+#   보기:  docker exec -it proof-redis redis-cli  →  KEYS proof:*  /  TTL proof:rt:...
+#
+# [서버 상태] Prometheus(지표 수집 · 저장) + Grafana(그래프) → 관리자 '서버 상태' 화면
+#   켜기:  docker compose up -d prometheus grafana
+#   수집 대상: Spring 관리 포트 8081 · Python 8000 (monitoring/prometheus.yml)
+#   보기:  Prometheus http://localhost:9090/targets  ·  Grafana http://localhost:3000 (보기는 로그인 없이)
+#
+# 끄기: docker compose down   (저장한 값까지 지우려면 docker compose down -v)
+# 포트는 모두 127.0.0.1 — 내 컴퓨터(서버)에서만 접속된다. 배포 서버에서도 밖으로 열지 않는다.
+services:
+  redis:
+    image: redis:7-alpine
+    container_name: proof-redis
+    # appendonly: 값을 디스크에도 적어 둬서 Redis를 다시 켜도 남는다
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "127.0.0.1:6379:6379"   # 내 컴퓨터에서만 접속 (밖에서 못 들어옴)
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
+
+  prometheus:
+    image: prom/prometheus:v3.12.0
+    container_name: proof-prometheus
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=15d   # 15일치만 보관
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    extra_hosts:
+      - "host.docker.internal:host-gateway"   # 리눅스(배포 서버)에서도 컨테이너 → 서버 자신
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:12.4.0
+    container_name: proof-grafana
+    depends_on:
+      - prometheus
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}   # 대시보드를 고칠 때만 로그인 (배포 서버는 꼭 바꾸기)
+      GF_AUTH_ANONYMOUS_ENABLED: "true"        # 보기는 로그인 없이 (관리자 화면 iframe)
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_SECURITY_ALLOW_EMBEDDING: "true"      # 다른 화면(iframe) 안에 넣기 허용
+      GF_USERS_DEFAULT_THEME: light
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/proof-server.json
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    restart: unless-stopped
+
+volumes:
+  redis-data:
+  prometheus-data:
+  grafana-data:
