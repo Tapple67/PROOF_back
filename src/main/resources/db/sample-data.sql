@@ -4723,11 +4723,11 @@ INSERT INTO evidences (id, result_id, source_type, chunk_id, evidence_role, quot
 (1453, 1638, 'CHUNK', 123, 'SUPPORT', '자주 조회하는 진료과 목록을 Redis에 캐싱했습니다.', 1),
 (1454, 1639, 'CHUNK', 2, 'SUPPORT', '대기 순번 조회가 느려지는 문제를 슬로 쿼리 로그로 찾아 복합 인덱스를 추가했고, 응답 시간을 1.2초에서 0.3초로 줄였습니다.', 1),
 (1455, 1640, 'CHUNK', 2, 'SUPPORT', 'Docker로 서버를 컨테이너화하고 GitHub Actions로 AWS EC2에 자동 배포했습니다.', 1);
-INSERT INTO analyses (id, user_id, posting_id, posting_version, version_ids, status, current_step, attempt_count, matched_count, evaluated_count, match_rate, requested_at, finished_at) VALUES (165, 1, 155, 1, '[1, 2, 5, 6]', 'DONE', 'DONE', 0, 5, 10, 50.0, '2026-12-22 17:15:00', '2026-12-22 17:15:04');
-INSERT INTO requirement_results (id, analysis_id, requirement_id, verdict) VALUES (1641, 165, 649, 'NOT_FOUND'),
+INSERT INTO analyses (id, user_id, posting_id, posting_version, version_ids, status, current_step, attempt_count, matched_count, evaluated_count, match_rate, requested_at, finished_at) VALUES (165, 1, 155, 1, '[1, 2, 5, 6]', 'DONE', 'DONE', 0, 6, 10, 60.0, '2026-12-22 17:15:00', '2026-12-22 17:15:04');
+INSERT INTO requirement_results (id, analysis_id, requirement_id, verdict) VALUES (1641, 165, 649, 'CONFIRMED'),
 (1642, 165, 650, 'CONFIRMED'),
 (1643, 165, 651, 'CONFIRMED'),
-(1644, 165, 652, 'NOT_FOUND'),
+(1644, 165, 652, 'NEEDS_IMPROVEMENT'),
 (1645, 165, 653, 'NOT_FOUND'),
 (1646, 165, 654, 'CONFIRMED'),
 (1647, 165, 655, 'CONFIRMED'),
@@ -4738,7 +4738,9 @@ INSERT INTO evidences (id, result_id, source_type, chunk_id, evidence_role, quot
 (1457, 1643, 'CHUNK', 124, 'SUPPORT', '질문과 답변을 주고받는 REST API를 FastAPI로 개발했습니다.', 1),
 (1458, 1646, 'CHUNK', 2, 'SUPPORT', 'FastAPI와 LLM API로 강의 자료 기반 질문 답변 서버를 만들었습니다.', 1),
 (1459, 1647, 'CHUNK', 2, 'SUPPORT', 'FastAPI와 LLM API로 강의 자료 기반 질문 답변 서버를 만들었습니다.', 1),
-(1460, 1649, 'CHUNK', 2, 'SUPPORT', '강의 PDF를 문단 단위로 나눠 임베딩하고, 질문과 비슷한 문단을 찾아 답변 근거로 넣었습니다 (RAG).', 1);
+(1460, 1649, 'CHUNK', 2, 'SUPPORT', '강의 PDF를 문단 단위로 나눠 임베딩하고, 질문과 비슷한 문단을 찾아 답변 근거로 넣었습니다 (RAG).', 1),
+(1476, 1641, 'CHUNK', 2, 'SUPPORT', '답변에 근거 문단 번호를 함께 보여 줘 잘못된 답을 사용자가 확인할 수 있게 했습니다.', 1),
+(1477, 1644, 'CHUNK', 1, 'CURRENT', 'Docker 이미지와 GitHub Actions로 배포를 자동화해 배포 시간을 20분에서 5분으로 줄였습니다.', 1);
 INSERT INTO analyses (id, user_id, posting_id, posting_version, version_ids, status, current_step, attempt_count, matched_count, evaluated_count, match_rate, requested_at, finished_at) VALUES (166, 1, 156, 1, '[1, 2, 5, 6]', 'DONE', 'DONE', 0, 1, 10, 10.0, '2026-12-22 17:16:00', '2026-12-22 17:16:04');
 INSERT INTO requirement_results (id, analysis_id, requirement_id, verdict) VALUES (1651, 166, 661, 'NOT_FOUND'),
 (1652, 166, 662, 'NOT_FOUND'),
