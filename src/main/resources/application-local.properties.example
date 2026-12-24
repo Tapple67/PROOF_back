@@ -11,4 +11,4 @@ jwt.secret=여기에_base64_32바이트_키
 # spring.sql.init.mode=never
 
 # redis 서버 실행시 , 밑에 줄 application-local.properties에 추가
-proof.store=redis 
+proof.store=redis
