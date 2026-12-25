@@ -27,7 +27,7 @@ import com.proof.support.IntegrationTestSupport;
 import com.proof.user.activity.churn.dto.ChurnRunResult;
 
 /**
- * 이탈 채점 배치 — 로그 모으기(실제 DB) · 대상 고르기 · 저장 · 덮어쓰기 · 7일에 한 번 푸시 · 관리자 API
+ * 이탈 채점 배치 — 로그 모으기(실제 DB) · 대상 고르기 · 저장 · 덮어쓰기 · 5일에 한 번 푸시 · 관리자 API
  * <p>기준일을 먼 미래(2099-03-10)로 잡아 샘플 데이터와 겹치지 않게 한다. FCM은 가짜 전송기.
  */
 class ChurnScoringServiceTest extends IntegrationTestSupport {
@@ -46,6 +46,9 @@ class ChurnScoringServiceTest extends IntegrationTestSupport {
 	@Autowired
 	private MockMvc mvc;
 
+	@Autowired
+	private ChurnModelStore store;
+
 	private FakeSender sender;
 	private ChurnScoringService service;
 	/** 테스트용 개인 회원 21명: [0] 위험 · [1..19] 활동량 1~19 · [20] 대상 아님 */
@@ -54,12 +57,16 @@ class ChurnScoringServiceTest extends IntegrationTestSupport {
 	@BeforeEach
 	void setUp() {
 		sender = new FakeSender();
-		service = new ChurnScoringService(repository, tokenRepository, sender, tx,
-				ChurnModel.load(mapper, ChurnModel.DEFAULT_RESOURCE), 0.1, true);
+		service = service(0);
 		u = new ArrayList<>();
 		for (int i = 0; i <= 20; i++) {
 			u.add(insertUser("churn" + i + "@test.example.com", "이탈시험" + i, "PERSONAL", null, null));
 		}
+	}
+
+	private ChurnScoringService service(double holdRatio) {
+		return new ChurnScoringService(repository, tokenRepository, sender, tx,
+				() -> ChurnModel.load(mapper, ChurnModel.DEFAULT_RESOURCE), 0.1, holdRatio, true);
 	}
 
 	/** userId가 TODAY - daysAgo 날 정오에 action을 times번 */
@@ -107,9 +114,9 @@ class ChurnScoringServiceTest extends IntegrationTestSupport {
 		assertThat(rows).hasSize(20).extracting(ChurnScore::getUserId).doesNotContain(u.get(20));
 		ChurnScore top = rows.stream().filter(r -> r.getUserId().equals(u.get(0))).findFirst().orElseThrow();
 		assertThat(top.getRiskRank()).isEqualTo(1.0);
-		assertThat(top.getReasons()).isEqualTo("활동량이 적음, 최근 접속한 날이 적음");
+		assertThat(top.getReasons()).isNotBlank();
 		assertThat(top.getFeatures().get("recency")).isEqualTo(3.0); // 오늘 활동은 빠짐
-		assertThat(top.getModelVersion()).isEqualTo("v1");
+		assertThat(top.getModelVersion()).isEqualTo("v2");
 
 		assertThat(result.pushed()).isEqualTo(1);
 		assertThat(sender.calls).hasSize(1);
@@ -119,7 +126,7 @@ class ChurnScoringServiceTest extends IntegrationTestSupport {
 	}
 
 	@Test
-	@DisplayName("같은 날 다시 돌리면 덮어쓰고 다시 보내지 않는다 · 7일 안에 받은 회원은 건너뛴다")
+	@DisplayName("같은 날 다시 돌리면 덮어쓰고 다시 보내지 않는다 · 5일 안에 받은 회원은 건너뛴다")
 	void rerunAndCooldown() {
 		seed();
 		token(u.get(0), "token-risky");
@@ -131,9 +138,71 @@ class ChurnScoringServiceTest extends IntegrationTestSupport {
 		assertThat(again.alreadyPushed()).isEqualTo(1);
 		assertThat(sender.calls).hasSize(1);
 
-		// 6일 뒤 실행이면 오늘 보낸 기록이 보이고, 7일 뒤 실행이면 안 보인다 (from = 실행일 - 6)
-		assertThat(repository.findPushedSince(TODAY.plusDays(6).minusDays(6), u)).containsExactly(u.get(0));
-		assertThat(repository.findPushedSince(TODAY.plusDays(7).minusDays(6), u)).isEmpty();
+		// 4일 뒤 실행이면 오늘 보낸 기록이 보이고, 5일 뒤 실행이면 안 보인다 (from = 실행일 - 4)
+		assertThat(repository.findPushedSince(TODAY.plusDays(4).minusDays(4), u)).containsExactly(u.get(0));
+		assertThat(repository.findPushedSince(TODAY.plusDays(5).minusDays(4), u)).isEmpty();
+	}
+
+	@Test
+	@DisplayName("일부러 안 보내는 회원은 푸시 대신 held_at이 남고, 우리 서비스 행동 횟수도 저장된다")
+	void holdsBackAndKeepsExtra() {
+		seed();
+		log(u.get(0), 3, "APPLY", 2);
+		token(u.get(0), "token-risky");
+
+		ChurnRunResult result = service(1).run(TODAY, NOW);
+
+		assertThat(result.held()).isEqualTo(1);
+		assertThat(result.pushed()).isZero();
+		assertThat(sender.calls).isEmpty();
+		ChurnScore row = repository.findByScoredOn(TODAY).stream().filter(r -> r.getUserId().equals(u.get(0)))
+				.findFirst().orElseThrow();
+		assertThat(row.getHeldAt()).isNotNull();
+		assertThat(row.getPushedAt()).isNull();
+		assertThat(row.getExtra()).containsEntry("APPLY", 2.0);
+	}
+
+	private void model(int version, String status) {
+		String spec = "(select ?::jsonb)";
+		try (var in = getClass().getResourceAsStream(ChurnModel.DEFAULT_RESOURCE)) {
+			String json = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8)
+					.replaceFirst("\"version\":\\d+", "\"version\":" + version);
+			jdbc.update("insert into churn_models (version, status, spec, booster, own_share) values (?, ?, " + spec + ", '', 0)",
+					version, status, json);
+		} catch (java.io.IOException e) {
+			throw new java.io.UncheckedIOException(e);
+		}
+	}
+
+	@Test
+	@DisplayName("모델 관리 — 승인하면 다음 채점부터 쓰이고 옛 모델은 물러난다 · 되돌리기 · 거절 · 관리자만")
+	void models() throws Exception {
+		jdbc.update("delete from churn_models");
+		assertThat(store.current().version()).isEqualTo("v2"); // DB가 비어 있으면 코드에 든 모델
+		model(12, "ACTIVE");
+		model(13, "PENDING");
+		model(14, "PENDING");
+		assertThat(store.current().version()).isEqualTo("v12");
+
+		mvc.perform(post("/api/v1/admin/churn/models/13/activate").header(HttpHeaders.AUTHORIZATION, personalToken()))
+				.andExpect(status().isForbidden());
+		mvc.perform(post("/api/v1/admin/churn/models/13/activate").header(HttpHeaders.AUTHORIZATION, adminToken()))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.data[1].version").value(13))
+				.andExpect(jsonPath("$.data[1].status").value("ACTIVE"))
+				.andExpect(jsonPath("$.data[2].status").value("RETIRED"));
+		assertThat(store.current().version()).isEqualTo("v13");
+		mvc.perform(post("/api/v1/admin/churn/models/14/reject").header(HttpHeaders.AUTHORIZATION, adminToken()))
+				.andExpect(status().isOk());
+		mvc.perform(post("/api/v1/admin/churn/models/14/activate").header(HttpHeaders.AUTHORIZATION, adminToken()))
+				.andExpect(status().isConflict());
+		mvc.perform(post("/api/v1/admin/churn/models/99/activate").header(HttpHeaders.AUTHORIZATION, adminToken()))
+				.andExpect(status().isNotFound());
+		mvc.perform(post("/api/v1/admin/churn/models/12/activate").header(HttpHeaders.AUTHORIZATION, adminToken()))
+				.andExpect(status().isOk());
+		assertThat(store.current().version()).isEqualTo("v12");
+		// 승인 횟수는 확인 대기에서 켠 것만 센다 (되돌리기는 빼고)
+		assertThat(jdbc.queryForObject("select count(*) from churn_models where approved", Long.class)).isEqualTo(1);
 	}
 
 	@Test

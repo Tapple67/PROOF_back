@@ -31,9 +31,17 @@ public interface ChurnScoreRepository extends JpaRepository<ChurnScore, Long> {
 			+ " group by user_id, to_char(created_at, 'YYYY-MM-DD')", nativeQuery = true)
 	List<DailyRow> findDaily(@Param("fromDate") String fromDate, @Param("toDate") String toDate);
 
+	/** 우리 서비스에만 있는 행동 5가지의 횟수 — 기준일 전 days일 (기준일 당일 빼고) */
+	@Query(value = "select user_id as userId, action as action, count(*) as n from user_activity_logs"
+			+ " where created_at >= cast(:fromDate as date) and created_at < cast(:toDate as date)"
+			+ " and action in ('DOCUMENT_UPLOAD', 'ANALYSIS_REQUEST', 'FEEDBACK_REQUEST', 'BOOKMARK_ADD', 'APPLY')"
+			+ " group by user_id, action", nativeQuery = true)
+	List<ActionRow> findActionCounts(@Param("fromDate") String fromDate, @Param("toDate") String toDate);
+
 	/** 날짜의 위험 회원 목록 (위험 순위 높은 순) — 이름은 users에서 (탈퇴했으면 비움) */
 	@Query(value = "select s.user_id as userId, u.name as name, s.score as score, s.risk_rank as riskRank,"
-			+ " s.reasons as reasons, to_char(s.pushed_at, 'YYYY-MM-DD HH24:MI') as pushedAt"
+			+ " s.reasons as reasons, to_char(s.pushed_at, 'YYYY-MM-DD HH24:MI') as pushedAt,"
+			+ " s.held_at is not null as held"
 			+ " from churn_scores s left join users u on u.id = s.user_id"
 			+ " where s.scored_on = cast(:date as date)"
 			+ " order by s.risk_rank desc, s.user_id limit :limit", nativeQuery = true)
@@ -62,6 +70,14 @@ public interface ChurnScoreRepository extends JpaRepository<ChurnScore, Long> {
 		Long getTypes();
 	}
 
+	interface ActionRow {
+		Long getUserId();
+
+		String getAction();
+
+		Long getN();
+	}
+
 	interface RiskRow {
 		Long getUserId();
 
@@ -75,5 +91,7 @@ public interface ChurnScoreRepository extends JpaRepository<ChurnScore, Long> {
 
 		/** yyyy-MM-dd HH:mm (한국 시간), 안 보냈으면 null */
 		String getPushedAt();
+
+		Boolean getHeld();
 	}
 }

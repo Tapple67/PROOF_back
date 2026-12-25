@@ -10,7 +10,7 @@ import java.util.Map;
 import java.util.TreeSet;
 
 /**
- * 이탈 특징 6개 계산 — python 학습 코드(personal/churn/score.py의 features)와 같은 정의.
+ * 이탈 특징 8개 계산 — python 학습 코드(personal/churn/pipeline/core.py)와 같은 정의.
  * <p>날짜는 정수(LocalDate.toEpochDay)로 다룬다. 기준일 t 당일 활동은 쓰지 않는다 (t 전날까지).
  * <ul>
  * <li>대상: t 전 horizon(7)일 안에 한 번이라도 활동한 회원</li>
@@ -19,12 +19,15 @@ import java.util.TreeSet;
  * <li>trend: (최근 7일 행동 수 - 그 전 7일 행동 수) / (두 합 + 1)</li>
  * <li>max_gap: 최근 14일 안에서 연속으로 활동 안 한 가장 긴 날 수 / 14</li>
  * <li>volume_rank · variety_rank: 행동 수(log1p) · 하루 평균 행동 종류 수를 그날 대상 회원들 안에서 순위(0~1)로</li>
+ * <li>active28: 최근 28일 중 활동한 날 비율</li>
+ * <li>life_ratio: 최근 84일 안에서 처음 온 날부터 어제까지 중 활동한 날 비율</li>
  * </ul>
  */
 public final class ChurnFeatures {
 
 	public static final List<String> NAMES = List.of(
-			"recency", "active_days", "trend", "max_gap", "volume_rank", "variety_rank");
+			"recency", "active_days", "trend", "max_gap", "volume_rank", "variety_rank",
+			"active28", "life_ratio");
 
 	private ChurnFeatures() {
 	}
@@ -38,17 +41,17 @@ public final class ChurnFeatures {
 	}
 
 	public static List<UserFeatures> compute(Collection<DailyActivity> daily, long t,
-			int lookback, int horizon, int recencyCap) {
-		// 회원별로 모으기 (t - cap ~ t 전날)
+			int lookback, int horizon, int recencyCap, int lifeDays) {
+		// 회원별로 모으기 (t - lifeDays ~ t 전날)
 		Map<Long, List<DailyActivity>> byUser = new LinkedHashMap<>();
 		for (DailyActivity d : daily) {
-			if (d.day() >= t - recencyCap && d.day() < t) {
+			if (d.day() >= t - lifeDays && d.day() < t) {
 				byUser.computeIfAbsent(d.userId(), k -> new ArrayList<>()).add(d);
 			}
 		}
 
 		List<Long> users = new ArrayList<>();
-		List<double[]> raw = new ArrayList<>(); // recency, active_days, trend, max_gap, volume, variety
+		List<double[]> raw = new ArrayList<>(); // recency, active_days, trend, max_gap, volume, variety, active28, life_ratio
 		for (Map.Entry<Long, List<DailyActivity>> e : byUser.entrySet()) {
 			List<DailyActivity> rows = e.getValue();
 			long last = rows.stream().mapToLong(DailyActivity::day).max().orElseThrow();
@@ -80,7 +83,10 @@ public final class ChurnFeatures {
 			double volume = Math.log1p(late + early);
 			double variety = recentRows == 0 ? 0 : typesSum / recentRows;
 			users.add(e.getKey());
-			raw.add(new double[] {recency, active, trend, maxGap, volume, variety});
+			raw.add(new double[] {recency, active, trend, maxGap, volume, variety,
+					rows.stream().filter(d -> d.day() >= t - 28).map(DailyActivity::day).distinct().count() / 28.0,
+					(double) rows.stream().map(DailyActivity::day).distinct().count()
+							/ (t - rows.stream().mapToLong(DailyActivity::day).min().orElseThrow())});
 		}
 
 		double[] volumeRank = pctRank(raw.stream().mapToDouble(r -> r[4]).toArray());
@@ -95,6 +101,8 @@ public final class ChurnFeatures {
 			v.put("max_gap", r[3]);
 			v.put("volume_rank", volumeRank[i]);
 			v.put("variety_rank", varietyRank[i]);
+			v.put("active28", r[6]);
+			v.put("life_ratio", r[7]);
 			out.add(new UserFeatures(users.get(i), v));
 		}
 		return out;
