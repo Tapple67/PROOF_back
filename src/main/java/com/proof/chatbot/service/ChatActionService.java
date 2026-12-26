@@ -24,7 +24,9 @@ import com.proof.posting.service.PostingService;
 import com.proof.posting.service.PostingService.CompanyPostingSummary;
 import com.proof.user.entity.UserRole;
 import java.math.RoundingMode;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -60,6 +62,8 @@ public class ChatActionService {
     private static final String BOOKMARK_DELETE = "BOOKMARK_DELETE";
     private static final String MY_POSTINGS = "MY_POSTINGS";
     private static final String POSTING_APPLICANTS = "POSTING_APPLICANTS";
+    private static final String NEW_APPLICANTS = "NEW_APPLICANTS";
+    private static final Set<String> COMPANY_ACTIONS = Set.of(MY_POSTINGS, POSTING_APPLICANTS, NEW_APPLICANTS);
 
     private static final MenuLink POSTINGS = new MenuLink("POSTINGS", "공고 목록");
     private static final MenuLink APPLICATIONS = new MenuLink("APPLICATIONS", "지원 내역");
@@ -96,8 +100,11 @@ public class ChatActionService {
                 case "MY_BOOKMARKS" -> myBookmarks(me, suggestions);
                 case BOOKMARK_ADD -> askBookmarkAdd(me, condition, page, suggestions);
                 case BOOKMARK_DELETE -> askBookmarkDelete(me, condition, page, suggestions);
+                case "CLOSING_POSTINGS" -> closingPostings(condition, suggestions);
+                case "CLOSING_BOOKMARKS" -> closingBookmarks(me, condition, suggestions);
                 case MY_POSTINGS -> myPostings(me, condition, suggestions);
                 case POSTING_APPLICANTS -> applicants(me, condition, page, suggestions);
+                case NEW_APPLICANTS -> newApplicants(me, condition, suggestions);
                 default -> text("그 작업은 제가 대신할 수 없어요.", suggestions);
             };
         } catch (ProofException exception) {
@@ -155,8 +162,7 @@ public class ChatActionService {
     }
 
     private static boolean allowed(LoginUser me, String action) {
-        boolean companyAction = action.equals(MY_POSTINGS) || action.equals(POSTING_APPLICANTS);
-        return me.role() == (companyAction ? UserRole.COMPANY : UserRole.PERSONAL);
+        return me.role() == (COMPANY_ACTIONS.contains(action) ? UserRole.COMPANY : UserRole.PERSONAL);
     }
 
     // 챗봇 주소는 기업 API(/api/v1/company/**)의 승인 확인을 거치지 않으므로 여기서 같은 조건을 확인한다.
@@ -196,6 +202,48 @@ public class ChatActionService {
         }
         return cards(foundText("관심 공고", bookmarks.size()), suggestions, BOOKMARKS,
                 bookmarks.stream().limit(MAX_ITEMS).map(posting -> postingItem(posting, null)).toList());
+    }
+
+    // 마감일이 없는 공고는 뺀다. 기존 정렬에서 맨 뒤에 나오므로 앞의 5개만 봐도 된다.
+    private ChatResponse closingPostings(Condition condition, List<String> suggestions) {
+        List<PostingDetailResponse> closing = postingService.list(
+                        0, MAX_ITEMS, condition.keyword(), condition.jobCategory(), condition.careerLevel(),
+                        "", "DEADLINE")
+                .getContent().stream()
+                .filter(posting -> posting.getCloseAt() != null)
+                .toList();
+        String target = condition.isEmpty() ? "게시 중인 공고" : condition.label() + " 공고";
+        return closingCards(target, closing, suggestions, POSTINGS);
+    }
+
+    private ChatResponse closingBookmarks(LoginUser me, Condition condition, List<String> suggestions) {
+        List<PostingDetailResponse> closing = bookmarkService.list(me).stream()
+                .filter(posting -> posting.getCloseAt() != null && !expired(posting.getCloseAt()))
+                .filter(condition::matches)
+                .sorted(Comparator.comparing(PostingDetailResponse::getCloseAt))
+                .limit(MAX_ITEMS)
+                .toList();
+        String target = condition.isEmpty() ? "관심 공고" : "관심 공고 중 " + condition.label() + " 공고";
+        return closingCards(target, closing, suggestions, BOOKMARKS);
+    }
+
+    private static ChatResponse closingCards(
+            String target, List<PostingDetailResponse> closing, List<String> suggestions, MenuLink menu) {
+        if (closing.isEmpty()) {
+            return cards(target + "에서 마감일이 정해진 공고를 찾지 못했어요.", suggestions, menu, List.of());
+        }
+        String answer = closing.size() == 1
+                ? target + "에서 마감이 가장 가까운 공고예요."
+                : target + "를 마감이 가까운 순으로 " + closing.size() + "개 보여 드릴게요.";
+        return cards(answer, suggestions, menu, closing.stream()
+                .map(posting -> postingItem(posting, daysLeft(posting.getCloseAt()), null))
+                .toList());
+    }
+
+    // 채용 홈 화면(Company.jsx)과 같이 날짜로 센다.
+    private static String daysLeft(LocalDateTime closeAt) {
+        long days = ChronoUnit.DAYS.between(LocalDate.now(), closeAt.toLocalDate());
+        return days == 0 ? "오늘 마감" : "D-" + days;
     }
 
     // ---------------------------------------------------------------- 관심 공고 저장·삭제 (대상 찾기)
@@ -318,6 +366,29 @@ public class ChatActionService {
                         .toList());
     }
 
+    // 기업이 아직 검토하지 않은 '새 지원' 상태의 지원자가 있는 공고
+    private ChatResponse newApplicants(LoginUser me, Condition condition, List<String> suggestions) {
+        List<CompanyPostingSummary> postings = postingService.listForCompany(me).stream()
+                .filter(posting -> posting.newApplicantCount() > 0)
+                .filter(condition::matches)
+                .sorted(Comparator.comparing(CompanyPostingSummary::newApplicantCount).reversed())
+                .toList();
+        String target = condition.isEmpty() ? "" : condition.label() + " 공고에는 ";
+        if (postings.isEmpty()) {
+            return cards(target + "아직 검토하지 않은 새 지원이 없어요.", suggestions, APPLICANTS, List.of());
+        }
+
+        // 한 사람이 여러 공고에 지원할 수 있어 '명'이 아니라 '건'으로 센다.
+        long total = postings.stream().mapToLong(CompanyPostingSummary::newApplicantCount).sum();
+        String answer = target + "새 지원이 " + total + "건 있어요."
+                + (postings.size() > MAX_ITEMS
+                        ? " 새 지원이 많은 공고 " + MAX_ITEMS + "개를 보여 드릴게요." : "");
+        return cards(answer, suggestions, APPLICANTS,
+                postings.stream().limit(MAX_ITEMS)
+                        .map(posting -> companyPostingItem(posting, POSTING_APPLICANTS))
+                        .toList());
+    }
+
     // 문장은 다음 질문 때 대화 기록으로 Gemini 에 가므로, 지원자 이름과 매칭률은 카드에만 넣는다.
     private ChatResponse applicantsOf(LoginUser me, Long postingId, String title, List<String> suggestions) {
         List<ApplicationDetailResponse> applicants = applicationService.list(me, postingId);
@@ -429,9 +500,13 @@ public class ChatActionService {
 
     // ---------------------------------------------------------------- 응답 만들기
     private static ChatItem postingItem(PostingDetailResponse posting, String action) {
+        return postingItem(posting, null, action);
+    }
+
+    private static ChatItem postingItem(PostingDetailResponse posting, String note, String action) {
         return new ChatItem(
                 ItemKind.POSTING, posting.getId(), posting.getTitle(), posting.getOrgName(), posting.getCloseAt(),
-                expired(posting.getCloseAt()) ? "마감" : "게시 중", null, true, action);
+                expired(posting.getCloseAt()) ? "마감" : "게시 중", note, true, action);
     }
 
     private static ChatItem savedItem(PostingDetailResponse posting) {
@@ -451,7 +526,7 @@ public class ChatActionService {
         boolean draft = posting.status() == PostingStatus.DRAFT;
         String note = draft ? null
                 : "지원자 " + posting.applicantCount() + "명"
-                        + (posting.newApplicantCount() > 0 ? " (새 지원 " + posting.newApplicantCount() + "명)" : "");
+                        + (posting.newApplicantCount() > 0 ? " (새 지원 " + posting.newApplicantCount() + "건)" : "");
         return new ChatItem(
                 draft ? ItemKind.MY_DRAFT : ItemKind.MY_POSTING, posting.id(),
                 posting.title() == null || posting.title().isBlank() ? "제목 없는 공고" : posting.title(),
