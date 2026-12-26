@@ -14,6 +14,8 @@ import org.springframework.security.provisioning.InMemoryUserDetailsManager;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
+import jakarta.servlet.DispatcherType;
+
 /**
  * 경로별 접근 규칙 · JWT 필터 등록 · 소셜 로그인 · 비밀번호 암호화 (API 세부 명세 3-3)
  */
@@ -39,6 +41,8 @@ public class SecurityConfig {
 				.logout(logout -> logout.disable())
 				// 위에서부터 처음 맞는 규칙이 적용된다
 				.authorizeHttpRequests(auth -> auth
+						// SSE 연결이 끝날 때 같은 요청이 한 번 더 지나간다 — 처음 요청에서 이미 권한을 확인했다
+						.dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
 						.requestMatchers("/api/v1/auth/logout").authenticated()
 						.requestMatchers("/api/v1/auth/**").permitAll()
 						.requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
