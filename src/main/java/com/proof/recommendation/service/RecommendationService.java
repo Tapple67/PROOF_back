@@ -63,10 +63,10 @@ public class RecommendationService {
                 status -> validateSelectedVersions(userId, versionIds));
 
         // Gemini 응답을 기다리는 동안 Spring의 DB 트랜잭션을 잡아두지 않는다.
-        PythonRecommendation response = requestRecommendation(versionIds);
+        PythonRecommendation response = requestRecommendation(versionIds, request.excludePostingIds());
 
         return new RecommendationResponse(
-                response.recommendationId(), loadPostingMatches(response.results()));
+                response.recommendationId(), loadPostingMatches(response.results()), response.hasMore());
     }
 
     private void validateSelectedVersions(Long userId, List<Long> versionIds) {
@@ -89,12 +89,13 @@ public class RecommendationService {
         }
     }
 
-    private PythonRecommendation requestRecommendation(List<Long> versionIds) {
+    private PythonRecommendation requestRecommendation(
+            List<Long> versionIds, List<Long> excludePostingIds) {
         try {
             PythonRecommendation response = pythonClient.post()
                     .uri("/rag/recommendations")
                     .contentType(MediaType.APPLICATION_JSON)
-                    .body(Map.of("version_ids", versionIds))
+                    .body(Map.of("version_ids", versionIds, "exclude_posting_ids", excludePostingIds))
                     .retrieve()
                     .body(PythonRecommendation.class);
 
@@ -156,7 +157,8 @@ public class RecommendationService {
     // Python 응답의 필드명은 이 서비스 안에서만 사용한다.
     private record PythonRecommendation(
             @JsonProperty("recommendation_id") Long recommendationId,
-            List<PythonPostingMatch> results
+            List<PythonPostingMatch> results,
+            @JsonProperty("has_more") boolean hasMore
     ) {
     }
 
