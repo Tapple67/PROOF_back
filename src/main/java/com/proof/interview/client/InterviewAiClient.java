@@ -15,7 +15,7 @@ import com.proof.interview.entity.InterviewKeyword;
 import com.proof.interview.entity.PointResult;
 import com.proof.interview.entity.PointVerdict;
 
-/** Python AI 서버의 면접 API 호출 — 질문 생성 · 채점 · 최종 피드백 */
+/** Python AI 서버의 면접 API 호출 — 질문 생성 · 채점 · 최종 피드백 · 음성 변환 */
 @Component
 public class InterviewAiClient {
 
@@ -80,6 +80,14 @@ public class InterviewAiClient {
     public record FeedbackItem(String feedback, @JsonProperty("improved_answer") String improvedAnswer) {
     }
 
+    // ---- 질문 읽어 주기: POST /interview/speech
+    public record SpeechRequest(String text) {
+    }
+
+    // ---- 답변 받아쓰기: POST /interview/transcription (본문은 녹음 파일 그대로)
+    public record TranscriptionResponse(String text) {
+    }
+
     private record PythonError(String detail) {
     }
 
@@ -108,11 +116,29 @@ public class InterviewAiClient {
         return response;
     }
 
+    /** 질문을 읽은 WAV 음성 */
+    public byte[] speak(String text) {
+        return post("/interview/speech", new SpeechRequest(text), byte[].class);
+    }
+
+    /** 녹음한 답변을 받아쓴 글. 말소리가 없으면 빈 글 */
+    public String transcribe(byte[] audio, MediaType audioType) {
+        String text = post("/interview/transcription", audioType, audio, TranscriptionResponse.class).text();
+        if (text == null) {
+            throw new InterviewAiException(FAILED, null);
+        }
+        return text.strip();
+    }
+
     private <T> T post(String uri, Object body, Class<T> type) {
+        return post(uri, MediaType.APPLICATION_JSON, body, type);
+    }
+
+    private <T> T post(String uri, MediaType contentType, Object body, Class<T> type) {
         try {
             T response = pythonClient.post()
                     .uri(uri)
-                    .contentType(MediaType.APPLICATION_JSON)
+                    .contentType(contentType)
                     .body(body)
                     .retrieve()
                     .body(type);
