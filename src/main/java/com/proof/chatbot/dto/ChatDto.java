@@ -51,6 +51,8 @@ public final class ChatDto {
     /** 카드를 눌렀을 때 열 화면. 주소는 프론트(ChatbotWidget.jsx)가 정한다. */
     public enum ItemKind {
         POSTING,     // 개인: 공고 상세
+        INTERVIEW,   // 개인: 모의 면접 진행 화면 (id 는 모의 면접 번호)
+        INTERVIEW_RESULT, // 개인: 모의 면접 결과 화면 (위와 같음)
         MY_POSTING,  // 기업: 그 공고의 지원자 목록
         MY_DRAFT,    // 기업: 임시 저장한 공고 이어서 작성
         APPLICANT    // 기업: 지원서 상세 (id 는 지원서 번호)

@@ -17,6 +17,9 @@ import com.proof.company.repository.CompanyRepository;
 import com.proof.global.common.ErrorCode;
 import com.proof.global.common.ProofException;
 import com.proof.global.security.LoginUser;
+import com.proof.interview.dto.InterviewSummaryResponse;
+import com.proof.interview.entity.InterviewStatus;
+import com.proof.interview.service.InterviewService;
 import com.proof.posting.dto.PostingDetailResponse;
 import com.proof.posting.entity.PostingStatus;
 import com.proof.posting.service.BookmarkService;
@@ -26,6 +29,7 @@ import com.proof.user.entity.UserRole;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -68,6 +72,7 @@ public class ChatActionService {
     private static final MenuLink POSTINGS = new MenuLink("POSTINGS", "공고 목록");
     private static final MenuLink APPLICATIONS = new MenuLink("APPLICATIONS", "지원 내역");
     private static final MenuLink BOOKMARKS = new MenuLink("BOOKMARKS", "관심 공고");
+    private static final MenuLink INTERVIEW = new MenuLink("INTERVIEW", "모의 면접");
     private static final MenuLink COMPANY_HOME = new MenuLink("COMPANY_HOME", "채용 홈");
     private static final MenuLink APPLICANTS = new MenuLink("APPLICANTS", "지원자");
 
@@ -81,6 +86,7 @@ public class ChatActionService {
     private final PostingService postingService;
     private final ApplicationService applicationService;
     private final BookmarkService bookmarkService;
+    private final InterviewService interviewService;
     private final CompanyRepository companyRepository;
 
     public ChatResponse run(LoginUser me, ChatAction action, String page, List<String> suggestions) {
@@ -96,7 +102,8 @@ public class ChatActionService {
         try {
             return switch (action.name()) {
                 case "SEARCH_POSTINGS" -> searchPostings(condition, suggestions);
-                case "MY_APPLICATIONS" -> myApplications(me, suggestions);
+                case "MY_APPLICATIONS" -> myApplications(me, condition, suggestions);
+                case "MY_INTERVIEWS" -> myInterviews(me, suggestions);
                 case "MY_BOOKMARKS" -> myBookmarks(me, suggestions);
                 case BOOKMARK_ADD -> askBookmarkAdd(me, condition, page, suggestions);
                 case BOOKMARK_DELETE -> askBookmarkDelete(me, condition, page, suggestions);
@@ -185,13 +192,37 @@ public class ChatActionService {
                 found.getContent().stream().map(posting -> postingItem(posting, null)).toList());
     }
 
-    private ChatResponse myApplications(LoginUser me, List<String> suggestions) {
-        List<ApplicationDetailResponse> applications = applicationService.myList(me);
-        if (applications.isEmpty()) {
+    // "면접 제안" 같은 지원 상태나 회사 이름을 말했으면 그것만 보여 준다.
+    private ChatResponse myApplications(LoginUser me, Condition condition, List<String> suggestions) {
+        List<ApplicationDetailResponse> all = applicationService.myList(me);
+        if (all.isEmpty()) {
             return cards("아직 지원한 공고가 없어요.", suggestions, POSTINGS, List.of());
         }
-        return cards(foundText("지원한 공고", applications.size()), suggestions, APPLICATIONS,
+
+        List<ApplicationDetailResponse> applications = all.stream()
+                .filter(application -> condition.words().stream().allMatch(word -> contains(word,
+                        application.getOrgName(), application.getPostingTitle(),
+                        statusLabel(application.getStatus()))))
+                .toList();
+        if (applications.isEmpty()) {
+            return cards("지원한 공고 중 " + condition.label() + " 공고는 없어요.",
+                    suggestions, APPLICATIONS, List.of());
+        }
+        String target = condition.isEmpty() ? "지원한 공고" : "지원한 공고 중 " + condition.label() + " 공고";
+        return cards(foundText(target, applications.size()), suggestions, APPLICATIONS,
                 applications.stream().limit(MAX_ITEMS).map(ChatActionService::applicationItem).toList());
+    }
+
+    private ChatResponse myInterviews(LoginUser me, List<String> suggestions) {
+        List<InterviewSummaryResponse> interviews = interviewService.list(me.userId());
+        if (interviews.isEmpty()) {
+            return cards("아직 모의 면접 기록이 없어요. 지원한 공고를 골라 연습해 보세요.",
+                    suggestions, INTERVIEW, List.of());
+        }
+        String answer = "모의 면접 기록이 " + interviews.size() + "개 있어요."
+                + (interviews.size() > MAX_ITEMS ? " 최근 " + MAX_ITEMS + "개를 보여 드릴게요." : "");
+        return cards(answer, suggestions, INTERVIEW,
+                interviews.stream().limit(MAX_ITEMS).map(ChatActionService::interviewItem).toList());
     }
 
     // 기존 관심 공고 조회와 같이 게시 중인 공고만 나온다.
@@ -520,6 +551,26 @@ public class ChatActionService {
                 ItemKind.POSTING, application.getPostingId(), application.getPostingTitle(),
                 application.getOrgName(), null, statusLabel(application.getStatus()), null,
                 application.getPostingStatus() == PostingStatus.OPEN, null);
+    }
+
+    private static ChatItem interviewItem(InterviewSummaryResponse interview) {
+        return new ChatItem(
+                interview.status() == InterviewStatus.COMPLETED ? ItemKind.INTERVIEW_RESULT : ItemKind.INTERVIEW,
+                interview.interviewId(), interview.postingTitle(), null, null,
+                interviewStatusLabel(interview.status()),
+                interview.createdAt().format(DateTimeFormatter.ofPattern("MM.dd HH:mm")) + " 시작", true, null);
+    }
+
+    // 모의 면접 화면(Interview.jsx)과 같은 이름
+    private static String interviewStatusLabel(InterviewStatus status) {
+        return switch (status) {
+            case PREPARING -> "질문 준비 중";
+            case IN_PROGRESS -> "진행 중";
+            case FINISHING -> "결과 정리 중";
+            case COMPLETED -> "완료";
+            case CANCELED -> "취소";
+            case FAILED -> "시작 실패";
+        };
     }
 
     private static ChatItem companyPostingItem(CompanyPostingSummary posting, String action) {
