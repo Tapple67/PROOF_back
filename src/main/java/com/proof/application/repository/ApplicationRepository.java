@@ -40,6 +40,9 @@ public interface ApplicationRepository extends JpaRepository<Application, Long> 
     List<Application> findAllByPosting_IdAndPosting_Company_Id(
             Long postingId, Long companyId);
 
+    // 본인이 제출한 지원서만 조회
+    Optional<Application> findByIdAndUser_Id(Long applicationId, Long userId);
+
     // 자사 공고에 접수된 지원서 상세 조회
     Optional<Application> findByIdAndPosting_Company_Id(
             Long applicationId, Long companyId);

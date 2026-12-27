@@ -18,8 +18,9 @@ public record ChurnRiskResponse(LocalDate scoredOn, List<Item> users) {
 	 * @param riskRank 그날 위험 순위 0~1 (1이 가장 위험)
 	 * @param reasons  점수를 올린 이유 (최대 2개)
 	 * @param pushedAt 그날 이탈 방지 푸시를 보낸 시각 (yyyy-MM-dd HH:mm, 안 보냈으면 null)
+	 * @param held     푸시 효과를 재려고 일부러 보내지 않았는지
 	 */
 	public record Item(Long userId, String name, double score, double riskRank, List<String> reasons,
-			String pushedAt) {
+			String pushedAt, boolean held) {
 	}
 }

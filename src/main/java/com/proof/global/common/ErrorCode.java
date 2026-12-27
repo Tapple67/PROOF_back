@@ -56,7 +56,10 @@ public enum ErrorCode {
 	DUPLICATE_REPORT(HttpStatus.CONFLICT, "이미 접수된 신고가 처리 중입니다."),
 	HANDLE_NOTE_REQUIRED(HttpStatus.BAD_REQUEST, "처리 완료할 때는 처리 내용을 입력해야 합니다."),
 	INVALID_HIDE_TARGET(HttpStatus.BAD_REQUEST, "공고 신고만 공고를 비공개로 돌릴 수 있습니다."),
-	ALREADY_HANDLED(HttpStatus.CONFLICT, "이미 처리 완료된 신고입니다.");
+	ALREADY_HANDLED(HttpStatus.CONFLICT, "이미 처리 완료된 신고입니다."),
+
+	// 모의 면접 음성
+	VOICE_FAILED(HttpStatus.SERVICE_UNAVAILABLE, "음성을 처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.");
 
 	private final HttpStatus status;
 	private final String message;

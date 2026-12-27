@@ -1,6 +1,7 @@
 package com.proof.global.common;
 
 import java.util.List;
+import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.core.PropertyReferenceException;
 import org.springframework.http.HttpStatus;
@@ -13,6 +14,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
@@ -112,6 +114,12 @@ public class GlobalExceptionHandler {
 	public ResponseEntity<ApiResponse<Void>> handleAccessDenied(AccessDeniedException e) {
 		return ResponseEntity.status(ErrorCode.FORBIDDEN.getStatus())
 				.body(ApiResponse.fail(ErrorCode.FORBIDDEN));
+	}
+
+	/** 응답을 보내는 중에 사용자가 화면을 닫음 (예: 면접 실시간 연결) — 받을 곳이 없으므로 아무것도 보내지 않는다 */
+	@ExceptionHandler(AsyncRequestNotUsableException.class)
+	public void handleDisconnected(AsyncRequestNotUsableException e, HttpServletResponse response) {
+		log.debug("응답을 받기 전에 연결이 끊김: {}", e.getMessage());
 	}
 
 	/** 그 밖의 오류 — 내용은 로그에만 남기고 응답에는 넣지 않는다 */

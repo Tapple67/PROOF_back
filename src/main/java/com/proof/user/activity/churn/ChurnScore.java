@@ -54,10 +54,15 @@ public class ChurnScore {
 	@Column(name = "reasons", length = 200)
 	private String reasons;
 
-	/** 특징 6개 값 */
+	/** 특징 값 */
 	@JdbcTypeCode(SqlTypes.JSON)
 	@Column(name = "features", nullable = false, columnDefinition = "jsonb")
 	private Map<String, Double> features;
+
+	/** 우리 서비스에만 있는 행동 횟수 (최근 84일) — 아직 채점에 쓰지 않고, 나중에 학습해 보려고 남긴다 */
+	@JdbcTypeCode(SqlTypes.JSON)
+	@Column(name = "extra", columnDefinition = "jsonb")
+	private Map<String, Double> extra;
 
 	/** 모델 버전 */
 	@Column(name = "model_version", nullable = false, length = 20)
@@ -66,6 +71,10 @@ public class ChurnScore {
 	/** 이탈 방지 푸시를 보낸 시각 */
 	@Column(name = "pushed_at")
 	private LocalDateTime pushedAt;
+
+	/** 푸시 대상이었지만 효과를 재려고 일부러 보내지 않은 시각 */
+	@Column(name = "held_at")
+	private LocalDateTime heldAt;
 
 	/** 처음 채점한 시각 */
 	@CreationTimestamp
@@ -79,12 +88,17 @@ public class ChurnScore {
 		return s;
 	}
 
-	public void update(ChurnModel.Result result, String modelVersion) {
+	public void update(ChurnModel.Result result, Map<String, Double> extra, String modelVersion) {
+		this.extra = extra;
 		this.score = result.score();
 		this.riskRank = result.riskRank();
 		this.reasons = result.reasons().isEmpty() ? null : String.join(", ", result.reasons());
 		this.features = result.features();
 		this.modelVersion = modelVersion;
+	}
+
+	public void markHeld(LocalDateTime at) {
+		this.heldAt = at;
 	}
 
 	public void markPushed(LocalDateTime at) {
