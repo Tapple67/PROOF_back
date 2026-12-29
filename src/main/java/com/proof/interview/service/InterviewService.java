@@ -153,6 +153,17 @@ public class InterviewService {
         return InterviewResultResponse.of(interview, turns.findAllByInterview_IdOrderByTurnNo(interviewId));
     }
 
+    // 진행 중인 면접은 뒤에서 질문 생성이나 채점이 돌고 있을 수 있어 지우지 않는다. 문답은 DB가 함께 지운다.
+    public void delete(Long userId, Long interviewId) {
+        requireOwned(userId, interviewId);
+        transaction.executeWithoutResult(status -> interviews.findForUpdate(interviewId).ifPresent(interview -> {
+            if (ACTIVE.contains(interview.getStatus())) {
+                throw new ProofException(ErrorCode.CONFLICT, "진행 중인 면접은 끝낸 뒤에 삭제할 수 있어요.");
+            }
+            interviews.delete(interview);
+        }));
+    }
+
     private MockInterview requireOwned(Long userId, Long interviewId) {
         return interviews.findByIdAndApplication_User_Id(interviewId, userId)
                 .orElseThrow(() -> new ProofException(ErrorCode.NOT_FOUND, "면접을 찾을 수 없어요."));

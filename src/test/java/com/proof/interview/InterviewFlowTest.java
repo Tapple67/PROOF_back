@@ -9,6 +9,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -44,6 +45,7 @@ import com.proof.interview.client.InterviewAiException;
 import com.proof.interview.dto.InterviewCreateRequest;
 import com.proof.interview.dto.InterviewResultResponse;
 import com.proof.interview.dto.InterviewStateResponse;
+import com.proof.interview.dto.InterviewSummaryResponse;
 import com.proof.interview.entity.AnswerVerdict;
 import com.proof.interview.entity.InterviewKeyword;
 import com.proof.interview.entity.InterviewStatus;
@@ -265,6 +267,44 @@ class InterviewFlowTest extends IntegrationTestSupport {
     }
 
     @Test
+    void 끝난_면접을_지우면_문답도_지워지고_다른_기록은_남는다() throws Exception {
+        long kept = start(jpaId);
+        service.finish(userId, kept);
+        long id = start(jpaId, redisId);
+        grades(grade("해결 방법은요?", MET, MISSING));
+        answer(id, "쿼리가 늘어요");
+        service.finish(userId, id);
+        processor.advance(id);
+        assertThat(service.state(userId, id).status()).isEqualTo(InterviewStatus.COMPLETED);
+        entityManager.flush();
+        entityManager.clear();
+
+        mvc.perform(delete("/api/v1/mock-interviews/" + id)
+                        .header("Authorization", bearer(userId, UserRole.PERSONAL, null)))
+                .andExpect(status().isNoContent());
+        entityManager.flush();
+
+        assertThat(service.list(userId)).extracting(InterviewSummaryResponse::interviewId).containsExactly(kept);
+        assertThat(turnCount(id)).isZero();
+        assertThat(turnCount(kept)).isEqualTo(1);
+        assertThat(questions.existsById(jpaId)).isTrue();
+        assertThat(applications.existsById(applicationId)).isTrue();
+    }
+
+    @Test
+    void 진행_중이거나_남의_면접은_지울_수_없다() {
+        long id = service.create(userId, new InterviewCreateRequest(applicationId, 1)).interviewId();
+        assertError(() -> service.delete(userId, id), ErrorCode.CONFLICT);
+        questionsAre(jpaId);
+        processor.advance(id);
+        assertError(() -> service.delete(userId, id), ErrorCode.CONFLICT);
+
+        service.finish(userId, id);
+        assertError(() -> service.delete(PERSONAL_ID, id), ErrorCode.NOT_FOUND);
+        assertThat(service.list(userId)).hasSize(1);
+    }
+
+    @Test
     void SSE로_연결하면_현재_상태를_바로_보낸다() throws Exception {
         long id = start(jpaId);
         entityManager.flush();
@@ -320,6 +360,11 @@ class InterviewFlowTest extends IntegrationTestSupport {
                 VALUES (?, ?, '원본 질문', '기준 답', '["JPA"]'::jsonb, '["포인트1", "포인트2"]'::jsonb)
                 """, code, category);
         return lastId();
+    }
+
+    private int turnCount(long interviewId) {
+        return jdbc.queryForObject(
+                "SELECT count(*) FROM mock_interview_turns WHERE mock_interview_id = ?", Integer.class, interviewId);
     }
 
     private static void assertError(ThrowingCallable action, ErrorCode code) {

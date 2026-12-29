@@ -8,6 +8,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -113,5 +114,13 @@ public class InterviewController {
     public ApiResponse<InterviewResultResponse> result(
             @AuthenticationPrincipal LoginUser me, @PathVariable("interviewId") Long interviewId) {
         return ApiResponse.ok(interviewService.result(me.userId(), interviewId));
+    }
+
+    // 끝난 면접 기록을 문답 · 점수 · 피드백과 함께 지운다.
+    @DeleteMapping("/{interviewId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void delete(
+            @AuthenticationPrincipal LoginUser me, @PathVariable("interviewId") Long interviewId) {
+        interviewService.delete(me.userId(), interviewId);
     }
 }
