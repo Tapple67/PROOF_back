@@ -16,7 +16,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Import;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.scheduling.annotation.EnableAsync;
@@ -34,7 +34,7 @@ class VerificationMailSenderAsyncTest {
 	static final long SMTP_MILLIS = 2_000;
 	static final AtomicReference<String> sentOn = new AtomicReference<>();
 
-	@Configuration
+	@TestConfiguration
 	@EnableAsync
 	@Import(MailAsyncConfig.class)
 	static class Config {
